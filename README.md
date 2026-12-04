@@ -2,6 +2,8 @@
 
 Strata 是一个基于 Vue 3、Three.js TSL 与 WebGPU 的程序化纹理节点编辑器。从「琥珀流纹」开始，调整噪声和颜色，即可在平面或球体上实时预览结果。
 
+- **在线体验**：https://ylfq.github.io/strata-shader-studio/
+
 ## 运行环境与本地启动
 
 Strata 采用全 GPU 管线，**仅支持 WebGPU**（不提供 WebGL 2 或 CPU 回退）：

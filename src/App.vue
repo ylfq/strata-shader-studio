@@ -14,6 +14,7 @@ import { useGraphEditor } from './editor/useGraphEditor'
 import { usePlayback } from './editor/usePlayback'
 
 // 根组件协调面板、对话框、快捷键与共享 WebGPU 服务。
+const baseUrl = import.meta.env.BASE_URL
 const injectedGpu = inject(gpuServiceKey)
 if (!injectedGpu) throw new Error('缺少 GPUService 上下文')
 const gpu = injectedGpu
@@ -254,7 +255,7 @@ const tips = [
   <div class="studio">
     <header class="topbar">
       <div class="brand" aria-label="Strata Shader Studio">
-        <img src="/favicon.svg" width="34" height="34" alt="" />
+        <img :src="baseUrl + 'favicon.svg'" width="34" height="34" alt="" />
         <div class="wordmark">
           <strong>Strata</strong>
           <small>SHADER STUDIO</small>
@@ -386,7 +387,7 @@ const tips = [
               :aria-pressed="p.id === doc.preset"
               @click="applyPreset(p.id)"
             >
-              <img :src="'/textures/' + p.id + '.png'" alt="" class="preset-image" />
+              <img :src="baseUrl + 'textures/' + p.id + '.png'" alt="" class="preset-image" />
               <span class="preset-number">
                 {{ p.code }}
                 <span v-if="p.id === 'pulse'" class="motion-tag">

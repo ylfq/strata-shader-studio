@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const baseUrl = import.meta.env.BASE_URL
 const insecure = !window.isSecureContext
 const currentOrigin = window.location.origin
 const localhostUrl = (() => {
@@ -17,7 +18,7 @@ const browsers = [
   <main class="unsupported-shell">
     <section class="unsupported-card" role="alert">
       <header class="unsupported-brand">
-        <img src="/favicon.svg" width="36" height="36" alt="" />
+        <img :src="baseUrl + 'favicon.svg'" width="36" height="36" alt="" />
         <div class="wordmark">
           <strong>Strata</strong>
           <small>SHADER STUDIO · WEBGPU ONLY</small>
