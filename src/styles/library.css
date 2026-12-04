@@ -1,0 +1,54 @@
+/* 运算库入口、搜索结果和向量类型选择 */
+.browse-math,
+.math-result {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  grid-column: 1/-1;
+  border-radius: 5px;
+  color: #d8cfea;
+  text-align: left;
+  min-width: 0;
+}
+.browse-math {
+  padding: 7px 9px;
+  border: 1px solid #474352;
+  background: #302e37;
+  font-size: 12px;
+}
+.browse-math span:last-child {
+  margin-left: auto;
+}
+.browse-math:hover,
+.math-result:hover {
+  background: #3a3544;
+}
+.math-result {
+  padding: 5px 10px;
+  font: 11px var(--mono);
+  overflow-wrap: anywhere;
+}
+.node-description {
+  overflow-wrap: anywhere;
+}
+.tuple-dialog,
+.math-dialog {
+  margin: auto;
+}
+.browse-components {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0 2px 2px;
+  padding: 5px 7px;
+  color: #a2c9bc;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 11px;
+}
+.browse-components:hover,
+.browse-components:focus-visible {
+  color: var(--mint);
+}

@@ -1,0 +1,7 @@
+export { GPUContext, type GPUStatus, type PreviewMode } from './context'
+export { UniformStore } from './uniforms'
+export { buildLanes, lanesToRGB, makeExportMaterial, makeSurfaceMaterial } from './expression'
+export { ProgramCache, type CompiledProgram } from './programs'
+export { formulas, formatScalarReadout, planGraphReadouts, ReadoutKernel } from './readouts'
+export { exportGraphPNG, renderGraphBlob, renderGraphPixels } from './export'
+export { GPUService, gpuServiceKey } from './scheduler'

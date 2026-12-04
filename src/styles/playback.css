@@ -1,0 +1,165 @@
+/* 运算快捷区、播放控制与预设栏的联动布局 */
+.math-group .group-items {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 4px;
+  margin: 2px 4px;
+}
+.math-group .library-item {
+  height: 29px;
+  gap: 5px;
+  padding: 0 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.math-group .kind-icon {
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+}
+.math-group .kind-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.math-group .item-add {
+  display: none;
+}
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  border: 1px solid #35463b;
+  background: #1c2720;
+  color: #cde4d4;
+  border-radius: 5px;
+  margin-top: 10px;
+  padding: 2px 5px;
+}
+.transport,
+.time-reset {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  width: 27px;
+  padding: 0;
+  color: #aadabd;
+  border-radius: 4px;
+}
+.transport {
+  background: #324e3d;
+}
+.transport:hover,
+.time-reset:hover {
+  background: #3d5847;
+}
+.playback-label {
+  font-size: 11px;
+}
+.time-readout {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: #bbd1c1;
+  font: 11px var(--mono);
+}
+.time-readout input {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  width: 66px;
+  color: #e2f7e7;
+  text-align: right;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 4px;
+  appearance: textfield;
+}
+.time-readout input:hover,
+.time-readout input:focus-visible {
+  border-color: #516c5a;
+}
+.time-readout input::-webkit-inner-spin-button,
+.time-readout input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+.time-reset {
+  border-left: 1px solid #405047;
+  border-radius: 0;
+}
+.driven-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 3px;
+  font-size: 9px;
+  color: var(--mint);
+}
+.driven input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.preset-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.preset-number {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.motion-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  letter-spacing: 0;
+  padding: 1px 4px;
+  background: #171b1abf;
+  border-radius: 3px;
+  font: 9px/1.4 var(--mono);
+  color: #fff;
+}
+@media (max-width: 1220px) {
+  .preset-caption small {
+    display: none;
+  }
+}
+@media (min-width: 731px) and (max-width: 990px) {
+  .math-group .group-items {
+    margin: 2px 0;
+    gap: 2px;
+  }
+  .math-group .library-item {
+    gap: 3px;
+    padding: 0 2px;
+  }
+  .math-group .kind-icon {
+    width: 18px;
+    height: 20px;
+  }
+  .motion-tag {
+    display: none;
+  }
+}
+@media (max-width: 730px) {
+  .math-group .library-item {
+    min-height: 38px;
+    padding-left: 10px;
+  }
+  .transport,
+  .time-reset {
+    height: 34px;
+    width: 34px;
+  }
+  .preset-list {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  .preset-card {
+    flex: 0 0 max(105px, 26%);
+    scroll-snap-align: start;
+  }
+  .motion-tag {
+    font-size: 8px;
+  }
+}

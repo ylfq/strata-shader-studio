@@ -1,0 +1,205 @@
+/* 主题变量、通用控件和顶部工作区 */
+:root {
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  color: #e7e9e7;
+  background: #141617;
+  font-size: 14px;
+  font-synthesis: none;
+  --canvas: #141617;
+  --panel: #1b1e20;
+  --raised: #24282a;
+  --border: #33383a;
+  --muted: #a2aaa6;
+  --soft: #818b86;
+  --mint: #a5ebc3;
+  --mono: 'Cascadia Code', Consolas, 'SFMono-Regular', monospace;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button {
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+button:hover:enabled {
+  color: #f3f6f2;
+}
+button,
+select {
+  touch-action: manipulation;
+}
+svg {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+button:active:enabled {
+  filter: brightness(0.88);
+}
+::selection {
+  background: #47775e;
+  color: white;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #424947 transparent;
+}
+.studio {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.topbar {
+  height: 66px;
+  flex: none;
+  background: #181b1c;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 22px;
+  gap: 23px;
+  z-index: 3;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 23px;
+  border-right: 1px solid #373c3c;
+}
+.brand img {
+  width: 35px;
+  height: 35px;
+  border-radius: 9px;
+}
+.wordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.wordmark strong {
+  font-size: 23px;
+  line-height: 0.99;
+  letter-spacing: -1px;
+  font-weight: 720;
+}
+.wordmark small {
+  font: 8px/1.5 var(--mono);
+  font-weight: 600;
+  letter-spacing: 1.85px;
+  color: #a0afa6;
+  margin: 4px 0 -2px 1px;
+}
+.breadcrumb,
+.top-actions,
+.saved,
+.document-button,
+.export-button,
+.statusbar span,
+.heading-line,
+.help-link,
+.workspace-tools,
+.library-item,
+.group-head,
+.preset-title,
+.sub-head,
+.preview-controls,
+.segmented,
+.segmented button,
+.selected-node,
+.param-title,
+.reset,
+.field-line,
+.color-line,
+.color-line span,
+.remove-node,
+.document-controls,
+.dialog-choice,
+.dialog-resolution,
+.output-note {
+  display: flex;
+  align-items: center;
+}
+.breadcrumb {
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.breadcrumb i,
+.graph-count i {
+  font-style: normal;
+  color: #666f6a;
+  margin: 0 4px;
+}
+.document-button {
+  gap: 8px;
+  color: #dde2de;
+  font-weight: 550;
+  padding: 6px 2px;
+}
+.document-button svg {
+  color: #88958c;
+}
+.top-actions {
+  margin-left: auto;
+  gap: 22px;
+}
+.saved {
+  gap: 8px;
+  color: #a4aea7;
+  font-size: 11px;
+}
+.status-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9bdfb6;
+}
+.export-button,
+.primary {
+  background: var(--mint);
+  color: #132a1f;
+  font-weight: 650;
+  border-radius: 6px;
+}
+.export-button {
+  height: 34px;
+  padding: 0 13px;
+  gap: 8px;
+  font-size: 12px;
+}
+.export-button:hover:enabled,
+.primary:hover:enabled {
+  background: #c3f8d8;
+  color: #0c2014;
+}

@@ -1,0 +1,322 @@
+/* 材质预览、属性面板和参数控件 */
+.inspector-panel {
+  border-left: 1px solid var(--border);
+  overflow: auto;
+}
+.sub-head {
+  justify-content: space-between;
+}
+.title-pair h2 {
+  margin-top: 5px;
+}
+.preview-section,
+.properties {
+  padding: 23px 18px 18px;
+}
+.live-tag {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font: 9px var(--mono);
+  letter-spacing: 0.8px;
+  color: var(--mint);
+  border: 1px solid #3c5748;
+  background: #22342a;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.live-tag .status-dot {
+  width: 4px;
+  height: 4px;
+}
+.preview-frame {
+  isolation: isolate;
+  position: relative;
+  aspect-ratio: 1.15;
+  border: 1px solid #414641;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #2a211a;
+  margin-top: 15px;
+}
+.preview-caption {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 30px 16px 13px;
+  gap: 4px;
+  background: linear-gradient(transparent, #100f0eb3);
+  color: #fff8ed;
+}
+.preview-caption span {
+  font: 8px var(--mono);
+  letter-spacing: 2px;
+}
+.preview-caption strong {
+  font-size: 19px;
+  line-height: 1.1;
+  font-weight: 550;
+  letter-spacing: -0.35px;
+}
+.frame-mark {
+  position: absolute;
+  pointer-events: none;
+  width: 7px;
+  height: 7px;
+  border: 0 solid #fff8;
+  z-index: 1;
+}
+.frame-mark.tl {
+  left: 8px;
+  top: 8px;
+  border-left-width: 1px;
+  border-top-width: 1px;
+}
+.frame-mark.tr {
+  right: 8px;
+  top: 8px;
+  border-right-width: 1px;
+  border-top-width: 1px;
+}
+.frame-mark.bl {
+  left: 8px;
+  bottom: 8px;
+  border-left-width: 1px;
+  border-bottom-width: 1px;
+}
+.frame-mark.br {
+  right: 8px;
+  bottom: 8px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+.expand-button {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: #181c1db8;
+  border: 1px solid #ffffff30;
+  border-radius: 4px;
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.preview-controls {
+  gap: 6px;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.segmented {
+  gap: 2px;
+  background: #131617;
+  border: 1px solid #313633;
+  padding: 3px;
+  border-radius: 5px;
+}
+.segmented button {
+  font-size: 11px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 3px;
+  color: #96a099;
+}
+.segmented button.active {
+  background: #333a36;
+  color: #e5ece6;
+  box-shadow: 0 1px 2px #0005;
+}
+.select-wrap {
+  position: relative;
+}
+.select-wrap select,
+.dialog-resolution select {
+  background: #242927;
+  border: 1px solid #3b433e;
+  color: #c6cec7;
+  border-radius: 4px;
+  height: 28px;
+  padding: 0 22px 0 8px;
+  appearance: none;
+  font: 10px var(--mono);
+  cursor: pointer;
+}
+.select-wrap svg {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+  pointer-events: none;
+  color: #b0b7b2;
+}
+.preview-section.expanded {
+  position: fixed;
+  z-index: 8;
+  inset: 5vh max(5vw, calc((100vw - 730px) / 2));
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid #474e48;
+  border-radius: 10px;
+  box-shadow: 0 0 0 150vmax #070908dd;
+}
+.expanded .preview-frame {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.expanded .preview-controls {
+  flex: none;
+}
+.properties {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.muted {
+  color: #99a59d;
+}
+.selected-node {
+  margin-top: 16px;
+  gap: 10px;
+}
+.selected-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+}
+.selected-node strong {
+  display: block;
+  font-size: 13px;
+}
+.selected-node small {
+  display: block;
+  color: #99a59d;
+  font: 10px var(--mono);
+  margin-top: 3px;
+}
+.selected-id {
+  margin-left: auto;
+  padding: 2px 5px;
+  border: 1px solid #3e4540;
+  color: #aab3ac;
+  font-size: 10px;
+  border-radius: 4px;
+}
+.node-description {
+  font-size: 11px;
+  color: #a3ada6;
+  line-height: 1.6;
+  margin: 10px 0 16px;
+}
+.param-title {
+  justify-content: space-between;
+  border-top: 1px solid #343a36;
+  padding-top: 13px;
+  margin-bottom: 10px;
+  font-size: 11px;
+}
+.reset {
+  gap: 4px;
+  color: #a3afa6;
+  font-size: 10px;
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+.parameter {
+  margin-top: 11px;
+}
+.field-line,
+.color-line {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c2cbc4;
+}
+.value-box {
+  background: #141718;
+  border: 1px solid #3a403d;
+  border-radius: 4px;
+  text-align: right;
+  width: 52px;
+  color: #c5cfc7;
+  font: 10px var(--mono);
+  padding: 3px 7px;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.value-box::-webkit-inner-spin-button,
+.value-box::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.parameter input[type='range'] {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 3px 0 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.parameter input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #9fd8b4 0 var(--fill), #3c443f var(--fill) 100%);
+}
+.parameter input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: #b4e7c4;
+  box-shadow: 0 0 0 2px #1b1e20;
+}
+.parameter input[type='range']::-moz-range-track {
+  height: 3px;
+  background: #3c443f;
+}
+.parameter input[type='range']::-moz-range-progress {
+  height: 3px;
+  background: #9fd8b4;
+}
+.parameter input[type='range']::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  background: #b4e7c4;
+}
+.color-line span {
+  gap: 8px;
+  font: 11px var(--mono);
+}
+.color-line input {
+  width: 33px;
+  height: 24px;
+  padding: 1px;
+  background: #252b28;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.remove-node {
+  gap: 5px;
+  color: #949d97;
+  margin-top: 17px;
+  padding: 4px 0;
+  font-size: 10px;
+}
+.remove-node:hover:enabled {
+  color: #efab9d;
+}
+.output-note {
+  gap: 8px;
+  color: #a1c9b1;
+  font-size: 12px;
+  padding-top: 10px;
+}
