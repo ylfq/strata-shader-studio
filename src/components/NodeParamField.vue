@@ -1,49 +1,36 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { definitionOf, type GNode, type ParamValue, type Param } from '../graph'
+import { computed } from 'vue'
+import { nodeLabel, type GNode, type ParamValue, type Param } from '../graph'
+import type { DrivenParamState } from '../editor/drivenValues'
+import ScrubNumberField from './ScrubNumberField.vue'
 import TupleField from './TupleField.vue'
-import { normalizeNumber } from '../editor/parameters'
-import Icon from './Icon.vue'
 
-const props = defineProps<{ node: GNode; param: Param; driven: boolean }>()
+const props = defineProps<{
+  node: GNode
+  param: Param
+  label?: string
+  drivenState?: DrivenParamState | undefined
+}>()
 const emit = defineEmits<{ change: [value: ParamValue]; finish: [] }>()
-const name = computed(() => definitionOf(props.node.kind).label + ' · ' + props.param.label)
+const displayLabel = computed(() => props.label ?? props.param.label)
+const name = computed(() => nodeLabel(props.node) + ' · ' + displayLabel.value)
 const current = computed(() => props.node.params[props.param.key])
-const field = ref<HTMLInputElement>()
-const draft = ref(String(current.value ?? ''))
-const title = computed(() =>
-  props.driven
-    ? name.value + '已连接。断开后使用本地值 ' + current.value
-    : name.value +
-      (props.param.type === 'color'
-        ? '，点击选择颜色'
-        : props.param.type === 'tuple'
-          ? '，点击编辑分量'
-          : '，按回车确认'),
-)
+const driven = computed(() => props.drivenState !== undefined)
 
-watch([current, () => props.node.id, () => props.param.key, () => props.driven], () => {
-  draft.value = String(current.value ?? '')
+const drivenFill = computed(() => {
+  const state = props.drivenState
+  if (!state || props.param.type !== 'range' || props.param.softRange) return null
+  if (state.kind !== 'scalar' || !Number.isFinite(state.value) || props.param.max <= props.param.min) return null
+  const pct = Math.max(0, Math.min(100, ((state.value - props.param.min) / (props.param.max - props.param.min)) * 100))
+  return pct + '%'
 })
 
-// 编辑期间允许暂时为空或只有负号，提交时再按参数范围和分量类型校正。
-function commitNumber(): void {
-  if (!field.value || props.driven || props.param.type !== 'range') return
-  const value = normalizeNumber(props.param, field.value.valueAsNumber)
-  draft.value = String(value ?? current.value)
-  field.value.value = draft.value
-  if (value !== null && value !== current.value) emit('change', value)
-}
+const description = computed(() => props.param.description || undefined)
 
 function commitColor(event: Event): void {
   if (!(event.currentTarget instanceof HTMLInputElement)) return
   const value = event.currentTarget.value
-  if (!props.driven && /^#[0-9a-f]{6}$/i.test(value) && value !== current.value) emit('change', value)
-}
-function cancelNumber(): void {
-  if (!field.value) return
-  field.value.value = draft.value = String(current.value)
-  field.value.blur()
+  if (!driven.value && /^#[0-9a-f]{6}$/i.test(value) && value !== current.value) emit('change', value)
 }
 
 // 结束一次编辑事务。颜色选择器会连续触发 input，最终的 change 才提交历史边界。
@@ -52,12 +39,13 @@ function finishColor(event: Event): void {
   emit('finish')
 }
 
-function finishNumber(): void {
-  commitNumber()
-  emit('finish')
+function commitNumber(value: number): void {
+  if (driven.value) return
+  if (!Object.is(value, current.value)) emit('change', value)
 }
 
 function commitTuple(value: number[]): void {
+  if (driven.value) return
   emit('change', value)
   emit('finish')
 }
@@ -67,7 +55,7 @@ function commitTuple(value: number[]): void {
   <span
     class="node-param-field"
     :class="{ driven, swatch: param.type === 'color' }"
-    :title="title"
+    :title="description"
     @pointerdown.stop
     @mousedown.stop
     @click.stop
@@ -76,40 +64,82 @@ function commitTuple(value: number[]): void {
     @keydown.stop
     @keyup.stop
   >
-    <TupleField
-      v-if="param.type === 'tuple' && Array.isArray(current)"
-      :type="param.valueType"
-      :value="current"
-      :label="name"
-      :disabled="driven"
-      @change="commitTuple"
-    />
-    <input
-      v-else-if="param.type === 'color'"
-      type="color"
-      :value="String(current)"
-      :disabled="driven"
-      :aria-label="name + (driven ? '（已连接）' : '')"
-      @input="commitColor"
-      @change="finishColor"
-    />
-    <input
-      v-else-if="param.type === 'range'"
-      ref="field"
-      type="number"
-      :value="draft"
-      :disabled="driven"
-      :min="param.softRange ? undefined : param.min"
-      :max="param.softRange ? undefined : param.max"
-      :step="param.softRange ? 'any' : param.step"
-      :aria-label="name + (driven ? '（已连接）' : '')"
-      @input="draft = field?.value ?? draft"
-      @change="commitNumber"
-      @blur="finishNumber"
-      @keydown.enter.prevent="field?.blur()"
-      @keydown.esc.prevent="cancelNumber"
-    />
-    <Icon v-if="driven" class="linked-icon" name="link" :size="10" />
+    <template v-if="drivenState">
+      <TupleField
+        v-if="param.type === 'tuple' && drivenState.kind === 'tuple'"
+        :type="param.valueType"
+        :value="drivenState.value"
+        :label="name"
+        :inline-label="displayLabel"
+        :title="description"
+        readonly
+      />
+      <span
+        v-else-if="param.type === 'color' && drivenState.kind === 'color'"
+        class="blender-color-bar driven"
+        :aria-label="name + '当前颜色 ' + drivenState.hex"
+      >
+        <span class="bar-left">
+          <span>{{ displayLabel }}</span>
+        </span>
+        <span class="color-swatch-readonly"><i :style="{ background: drivenState.hex }" /></span>
+      </span>
+      <span
+        v-else
+        class="blender-driven-bar"
+        :class="{ filled: drivenFill !== null, spatial: drivenState.kind === 'spatial' }"
+        :style="drivenFill !== null ? { '--fill': drivenFill } : undefined"
+        :aria-label="name + '（连线驱动）'"
+      >
+        <span class="bar-left">
+          <span>{{ displayLabel }}</span>
+        </span>
+        <span class="bar-value">
+          {{ drivenState.kind === 'scalar' ? drivenState.text : drivenState.kind === 'spatial' ? 'f(uv)' : '…' }}
+        </span>
+      </span>
+    </template>
+    <template v-else>
+      <TupleField
+        v-if="param.type === 'tuple' && Array.isArray(current)"
+        :type="param.valueType"
+        :value="current"
+        :label="name"
+        :inline-label="displayLabel"
+        :title="description"
+        @change="commitTuple"
+      />
+      <label
+        v-else-if="param.type === 'color'"
+        class="blender-color-bar editable"
+        @mousedown.prevent.stop
+      >
+        <span class="bar-left">{{ displayLabel }}</span>
+        <input
+          type="color"
+          :value="String(current)"
+          :aria-label="name"
+          @input="commitColor"
+          @change="finishColor"
+        />
+      </label>
+      <ScrubNumberField
+        v-else-if="param.type === 'range'"
+        :value="Number(current ?? 0)"
+        :label="name"
+        :inline-label="displayLabel"
+        :value-type="param.valueType ?? 'scalar'"
+        :min="param.min"
+        :max="param.max"
+        :step="param.step"
+        :soft-range="Boolean(param.softRange)"
+        :show-fill="!param.softRange"
+        :aria-label="name"
+        :title="description"
+        @change="commitNumber"
+        @finish="emit('finish')"
+      />
+    </template>
   </span>
 </template>
 
@@ -118,68 +148,132 @@ function commitTuple(value: number[]): void {
   display: inline-flex;
   align-items: center;
   position: relative;
-  flex: 0 1 59px;
-  width: 59px;
-  min-width: 30px;
-  max-width: 64px;
-  height: 20px;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  font-size: 11px;
+  line-height: 1.4;
+  --scrub-padding: 0 7px;
+  --scrub-radius: 4px;
 }
-.node-param-field input {
+.blender-driven-bar,
+.blender-color-bar {
   box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   height: 100%;
-  padding: 0 5px;
-  margin: 0;
-  border: 1px solid #424a48;
   border-radius: 4px;
-  background: #212624;
-  color: #e4ebe7;
-  font: 11px/1 var(--canvas-mono, monospace);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
-.node-param-field input[type='number'] {
-  appearance: textfield;
-  -moz-appearance: textfield;
+.blender-driven-bar {
+  padding: 0 7px;
+  border: 1px solid #2c3834;
+  background: #27302d;
+  color: #cde8da;
+  cursor: default;
 }
-.node-param-field input::-webkit-inner-spin-button,
-.node-param-field input::-webkit-outer-spin-button {
-  appearance: none;
-  margin: 0;
+.blender-driven-bar.filled {
+  background: linear-gradient(to right, #315c4e 0 var(--fill), #27302d var(--fill) 100%);
 }
-.node-param-field input:focus-visible {
-  outline: 1px solid #9be5cb;
-  outline-offset: 0;
-  border-color: #9be5cb;
+.blender-driven-bar.spatial .bar-value {
+  color: #9cb8c7;
 }
-.node-param-field input[type='color'] {
-  padding: 2px 3px;
+.blender-color-bar {
+  padding: 0 2px 0 7px;
+  border: 1px solid #2b2f30;
+  background: #363b3c;
+  box-shadow: inset 0 1px 0 #ffffff0a;
+  transition:
+    background-color 0.1s ease,
+    border-color 0.1s ease;
+}
+.blender-color-bar.editable {
   cursor: pointer;
 }
-.node-param-field input[type='color']::-webkit-color-swatch-wrapper {
+.blender-color-bar.editable:hover {
+  background: #404647;
+  border-color: #4e5658;
+}
+.blender-color-bar.driven {
+  border-color: #2c3834;
+  background: #27302d;
+  cursor: default;
+}
+.blender-color-bar .bar-left {
+  color: #dce3df;
+}
+.blender-color-bar input[type='color'],
+.color-swatch-readonly {
+  box-sizing: border-box;
+  flex: 0 0 54%;
+  min-width: 56px;
+  height: 16px;
+  border: 1px solid #232728;
+  border-radius: 3px;
+  background: #232728;
+}
+.blender-color-bar input[type='color'] {
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.blender-color-bar input[type='color']:focus-visible {
+  outline: 1px solid #9be5cb;
+  border-color: #9be5cb;
+}
+.blender-color-bar input[type='color']::-webkit-color-swatch-wrapper {
   padding: 0;
 }
-.node-param-field input[type='color']::-webkit-color-swatch {
+.blender-color-bar input[type='color']::-webkit-color-swatch {
   border: 0;
   border-radius: 2px;
 }
-.node-param-field input[type='color']::-moz-color-swatch {
+.blender-color-bar input[type='color']::-moz-color-swatch {
   border: 0;
   border-radius: 2px;
 }
-.node-param-field.driven input {
-  background: #252c29;
-  border-color: #3a4540;
-  color: #a6b4ac;
-  padding-left: 17px;
-  cursor: default;
-  opacity: 1;
+.color-swatch-readonly {
+  display: flex;
+  padding: 0;
+  border-color: #25302c;
+  background: #25302c;
 }
-.linked-icon {
-  position: absolute;
-  left: 4px;
-  color: #a6c6b8;
-  pointer-events: none;
+.color-swatch-readonly i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+}
+.bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.4;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  color: #d6dfd9;
+}
+.bar-left span {
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-value {
+  font-family: var(--canvas-mono, monospace);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #dff4e8;
+}
+.node-param-field :deep(.tuple-open) {
+  height: 100%;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1.4;
 }
 </style>

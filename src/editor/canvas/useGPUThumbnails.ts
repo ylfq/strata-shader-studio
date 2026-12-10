@@ -9,11 +9,9 @@ import {
   type Ref,
 } from 'vue'
 import type { GNode, Graph } from '../../graph'
-import { formulas, gpuServiceKey } from '../../gpu'
+import { gpuServiceKey } from '../../gpu'
 import type { Point } from '../wirePath'
 import { previewSize } from './layout'
-
-export { formulas }
 
 function computePixelSize(zoom: number): number {
   const dpr = window.devicePixelRatio || 1
@@ -137,7 +135,9 @@ export function useGPUThumbnails(
 
   return {
     readouts: gpu.readoutKernel.values,
+    portReadouts: gpu.readoutKernel.portValues,
     readoutNodes: gpu.readoutNodes,
+    spatialNodes: gpu.spatialNodes,
     compilingNodes: gpu.compilingNodes,
     bindCanvas,
   }

@@ -4,12 +4,14 @@ import GraphCanvas from './components/GraphCanvas.vue'
 import Icon from './components/Icon.vue'
 import NodeInspector from './components/NodeInspector.vue'
 import NodeLibrary from './components/NodeLibrary.vue'
+import ShowcaseGallery from './components/ShowcaseGallery.vue'
 import TexturePreview from './components/TexturePreview.vue'
-import { definitionOf, outputPorts, type Kind, type PortType } from './graph'
+import { definitionOf, inputsOf, nodeLabel, outputsOf, paramsOf, type Kind, type PortType } from './graph'
 import { gpuServiceKey } from './gpu'
 import { parseDocument, serializeDocument } from './editor/document'
+import { resolveDrivenParam, type DrivenParamState } from './editor/drivenValues'
 import { portTypes } from './editor/portTypes'
-import { presets, presetGraph, presetInfo, type PresetId } from './editor/presets'
+import { showcaseCases, showcaseGraph, showcaseInfo, type ShowcaseId } from './editor/showcase'
 import { useGraphEditor } from './editor/useGraphEditor'
 import { usePlayback } from './editor/usePlayback'
 
@@ -31,6 +33,7 @@ const {
   selected,
   current,
   drivenInputs,
+  compatibleNodeSignatures,
   saveStatus,
   canUndo,
   canRedo,
@@ -47,8 +50,13 @@ const {
   disconnect,
   togglePreview,
   editNodeParam,
+  setNodeSignature,
   resetParams,
 } = useGraphEditor()
+
+type StudioView = 'studio' | 'showcase'
+const readHashView = (): StudioView => (window.location.hash === '#showcase' ? 'showcase' : 'studio')
+const view = ref<StudioView>(readHashView())
 
 type DialogKind = 'help' | 'export' | 'document'
 const modal = ref<DialogKind | ''>('')
@@ -61,11 +69,17 @@ const busy = ref(false)
 const toast = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-const mat = computed(() => presetInfo(doc.value.preset))
-const hasTimeNode = computed(() => graph.value.nodes.some((n) => n.kind === 'time'))
-const { seconds, playing, play, seek, restart } = usePlayback(hasTimeNode)
+const mat = computed(() => showcaseInfo(doc.value.preset))
+const hasTimeNode = computed(() => graph.value.nodes.some((n) => definitionOf(n.kind).animated))
+const studioTimeActive = computed(() => view.value === 'studio' && hasTimeNode.value)
+const { seconds, playing, play, seek, restart } = usePlayback(studioTimeActive)
 
 watch(resolved, (next) => gpu.setGraph(next), { immediate: true })
+watch(
+  () => resolved.value.nodes.map((node) => node.params),
+  () => gpu.syncParams(resolved.value),
+  { deep: true },
+)
 watch(selected, (id) => gpu.setSelected(id), { immediate: true })
 watch(seconds, (t) => gpu.setSeconds(t), { immediate: true })
 
@@ -90,12 +104,30 @@ const showRecoveryOverlay = computed(
 const legend = computed(() => {
   const used = new Set<PortType>()
   for (const node of resolved.value.nodes) {
-    for (const output of outputPorts(node.kind)) used.add(output.type)
-    for (const input of definitionOf(node.kind).inputs) used.add(input.type)
+    for (const output of outputsOf(node)) used.add(output.type)
+    for (const input of inputsOf(node)) used.add(input.type)
   }
   return (Object.keys(portTypes) as PortType[])
     .filter((type) => used.has(type))
     .map((type) => portTypes[type])
+})
+
+const drivenStates = computed(() => {
+  const states = new Map<string, DrivenParamState>()
+  const node = current.value
+  if (!node) return states
+  const nodesById = new Map(resolved.value.nodes.map((n) => [n.id, n]))
+  const paramsByKey = new Map(paramsOf(node).map((p) => [p.key, p]))
+  const portReadouts = gpu.readoutKernel.portValues.value
+  const spatialNodes = gpu.spatialNodes.value
+  for (const edge of resolved.value.edges) {
+    if (edge.to !== node.id) continue
+    const param = paramsByKey.get(edge.input)
+    const source = nodesById.get(edge.from)
+    if (!param || !source) continue
+    states.set(edge.input, resolveDrivenParam(param, source, edge.output, portReadouts, spatialNodes))
+  }
+  return states
 })
 
 function notify(message: string): void {
@@ -106,16 +138,16 @@ function notify(message: string): void {
   }, 2600)
 }
 
-function add(kind: Kind): void {
-  const added = addNode(kind, viewport.value?.centerPoint() ?? { x: 220, y: 160 })
+function add(kind: Kind, signature?: string): void {
+  const added = addNode(kind, viewport.value?.centerPoint() ?? { x: 220, y: 160 }, false, signature)
   mobile.value = 'graph'
-  notify(added ? '已添加' + definitionOf(kind).label : '当前节点图已有纹理输出')
+  notify(added ? '已添加' + nodeLabel({ kind, signature }) : '当前节点图已有纹理输出')
 }
 
-function addAt(kind: Kind, x: number, y: number): void {
-  const added = addNode(kind, { x, y }, true)
+function addAt(kind: Kind, x: number, y: number, signature?: string): void {
+  const added = addNode(kind, { x, y }, true, signature)
   mobile.value = 'graph'
-  notify(added ? '已添加' + definitionOf(kind).label : '当前节点图已有纹理输出')
+  notify(added ? '已添加' + nodeLabel({ kind, signature }) : '当前节点图已有纹理输出')
 }
 
 function remove(): void {
@@ -128,15 +160,39 @@ function resetCurrent(): void {
   notify('已恢复节点默认参数')
 }
 
+function syncViewFromLocation(): void {
+  const next = readHashView()
+  if (view.value !== next) {
+    expanded.value = false
+    view.value = next
+    if (next === 'studio') nextTick(() => viewport.value?.fit())
+  }
+}
+
+function switchView(next: StudioView): void {
+  if (view.value === next) return
+  expanded.value = false
+  view.value = next
+  const targetHash = next === 'showcase' ? '#showcase' : ''
+  if (window.location.hash !== targetHash) {
+    window.history.pushState(null, '', targetHash || window.location.pathname + window.location.search)
+  }
+  if (next === 'studio') {
+    nextTick(() => viewport.value?.fit())
+  }
+}
+
 function fitNewDocument(): void {
   restart()
   nextTick(() => viewport.value?.fit())
 }
 
-function applyPreset(id: PresetId): void {
-  replaceDocument({ name: presetInfo(id).title, preset: id, graph: presetGraph(id) })
+function openShowcaseCase(id: ShowcaseId): void {
+  const item = showcaseInfo(id)
+  replaceDocument({ name: item.title, preset: id, graph: showcaseGraph(id) })
+  switchView('studio')
   fitNewDocument()
-  notify('已载入预设，可撤销此操作')
+  notify(`已载入案例「${item.title}」，可撤销此操作`)
 }
 
 function focusLibrary(): void {
@@ -210,7 +266,7 @@ async function importJSON(event: Event): Promise<void> {
 }
 
 function shortcuts(event: KeyboardEvent): void {
-  if (modal.value || document.querySelector('dialog[open]')) return
+  if (view.value !== 'studio' || modal.value || document.querySelector('dialog[open]')) return
   if (event.key === 'Escape') {
     expanded.value = false
     return
@@ -236,10 +292,16 @@ function shortcuts(event: KeyboardEvent): void {
   else if (key === '?') showDialog('help')
 }
 
-onMounted(() => window.addEventListener('keydown', shortcuts))
+onMounted(() => {
+  window.addEventListener('keydown', shortcuts)
+  window.addEventListener('hashchange', syncViewFromLocation)
+  window.addEventListener('popstate', syncViewFromLocation)
+})
 onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   window.removeEventListener('keydown', shortcuts)
+  window.removeEventListener('hashchange', syncViewFromLocation)
+  window.removeEventListener('popstate', syncViewFromLocation)
 })
 
 const tips = [
@@ -261,7 +323,30 @@ const tips = [
           <small>SHADER STUDIO</small>
         </div>
       </div>
-      <div class="breadcrumb">
+      <nav class="view-tabs" aria-label="主工作视图">
+        <button
+          type="button"
+          class="view-tab"
+          :class="{ active: view === 'studio' }"
+          :aria-current="view === 'studio' ? 'page' : undefined"
+          @click="switchView('studio')"
+        >
+          <Icon name="nodes" :size="15" />
+          <span>设计台</span>
+        </button>
+        <button
+          type="button"
+          class="view-tab"
+          :class="{ active: view === 'showcase' }"
+          :aria-current="view === 'showcase' ? 'page' : undefined"
+          @click="switchView('showcase')"
+        >
+          <Icon name="sparkles" :size="15" />
+          <span>案例库</span>
+          <small class="tab-count">{{ showcaseCases.length }}</small>
+        </button>
+      </nav>
+      <div v-if="view === 'studio'" class="breadcrumb">
         <Icon name="folder" :size="16" />
         <span>工作空间</span>
         <i>/</i>
@@ -271,18 +356,25 @@ const tips = [
         </button>
       </div>
       <div class="top-actions">
-        <span class="saved">
-          <span class="status-dot" />
-          {{ saveStatus }}
-        </span>
-        <button class="export-button" @click="showDialog('export')">
-          <Icon name="export" :size="16" />
-          导出
-          <Icon name="chevron" :size="13" />
+        <template v-if="view === 'studio'">
+          <span class="saved">
+            <span class="status-dot" />
+            {{ saveStatus }}
+          </span>
+          <button class="export-button" @click="showDialog('export')">
+            <Icon name="export" :size="16" />
+            导出
+            <Icon name="chevron" :size="13" />
+          </button>
+        </template>
+        <button v-else type="button" class="return-studio-button" @click="switchView('studio')">
+          <Icon name="nodes" :size="14" />
+          <span>返回设计台</span>
+          <small>{{ doc.name }}</small>
         </button>
       </div>
     </header>
-    <nav class="mobile-tabs" aria-label="工作台面板">
+    <nav v-if="view === 'studio'" class="mobile-tabs" aria-label="工作台面板">
       <button
         v-for="tab in ['library', 'graph', 'inspector'] as const"
         :key="tab"
@@ -293,7 +385,8 @@ const tips = [
         {{ tab === 'library' ? '节点库' : tab === 'graph' ? '画布' : '预览与属性' }}
       </button>
     </nav>
-    <main class="workbench" :data-mobile="mobile">
+    <ShowcaseGallery v-if="view === 'showcase'" :active-preset="doc.preset" @open="openShowcaseCase" />
+    <main v-else class="workbench" :data-mobile="mobile">
       <NodeLibrary ref="library" @add="add" @help="showDialog('help')" />
       <section class="workspace">
         <header class="workspace-head">
@@ -371,40 +464,6 @@ const tips = [
             @finish-edit="endTransaction"
           />
         </div>
-        <section class="presets-panel" aria-label="材质预设">
-          <div class="preset-title">
-            <Icon name="layers" :size="16" />
-            <h2>材质预设</h2>
-            <span>MATERIAL PRESETS</span>
-            <small>{{ String(presets.length).padStart(2, '0') }}</small>
-          </div>
-          <div class="preset-list">
-            <button
-              v-for="p in presets"
-              :key="p.id"
-              :class="['preset-card', { active: p.id === doc.preset }]"
-              :aria-label="'载入预设 ' + p.title"
-              :aria-pressed="p.id === doc.preset"
-              @click="applyPreset(p.id)"
-            >
-              <img :src="baseUrl + 'textures/' + p.id + '.png'" alt="" class="preset-image" />
-              <span class="preset-number">
-                {{ p.code }}
-                <span v-if="p.id === 'pulse'" class="motion-tag">
-                  <Icon name="play" :size="9" />
-                  动态
-                </span>
-              </span>
-              <span v-if="p.id === doc.preset" class="preset-check">
-                <Icon name="check" :size="11" :stroke="2.5" />
-              </span>
-              <span class="preset-caption">
-                <strong>{{ p.title }}</strong>
-                <small>{{ p.en }}</small>
-              </span>
-            </button>
-          </div>
-        </section>
       </section>
 
       <aside class="inspector-panel">
@@ -496,7 +555,10 @@ const tips = [
         <NodeInspector
           :current="current"
           :driven-inputs="drivenInputs"
+          :driven-states="drivenStates"
+          :compatible-signatures="compatibleNodeSignatures"
           @edit="editNodeParam"
+          @change-signature="setNodeSignature"
           @finish="endTransaction"
           @reset="resetCurrent"
           @remove="remove"

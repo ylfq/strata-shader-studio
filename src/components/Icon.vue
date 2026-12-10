@@ -26,20 +26,17 @@ const paths: Record<string, string> = {
   pause: '<path d="M8 5v14m8-14v14" stroke-width="3.3"/>',
   rewind: '<path d="M5 5v14m13-14L8 12l10 7z"/>',
   uv: '<path d="M4 4v16h16M8 4v12h12M4 9h16M13 4v16"/>',
-  marble:
-    '<path d="M2 9c3 1 4-6 9-6 6 0 6 5 11 2M2 14c5 1 5-8 11-7 4 1 4 4 9 2M2 19c7 1 6-9 12-8 4 1 5 3 8 2M7 21c3-2 3-7 7-6 3 0 4 2 8 1M13 20c3-2 4 1 8-1"/>',
-  noise: '<path d="M2 13h3l2-7 4 13 3-15 3 12 2-5h3"/>',
-  perlin:
+  transformMatrix:
+    '<path d="M6 4H4v16h2M18 4h2v16h-2M8 9h2m4 0h2M8 15h2m4 0h2M12 7v10"/>',
+  transform:
+    '<path d="M12 3v18M3 12h18m-9-9 3 3m-3-3-3 3m12 6-3-3m3 3-3 3M6 9l-3 3 3 3m3 3 3 3 3-3"/>',
+  valueNoise: '<path d="M2 13h3l2-7 4 13 3-15 3 12 2-5h3"/>',
+  perlinNoise:
     '<path d="M3 8c4-4 7 4 11 0s4-3 7 0M3 14c3 4 7-4 11 0s4 3 7 0"/><circle cx="7" cy="11" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="11" r="1.2" fill="currentColor" stroke="none"/>',
-  simplex: '<path d="m12 3 9 16H3zM7.5 11h9M12 19 7.5 11M12 19l4.5-8"/>',
-  ridged: '<path d="m2 18 5-11 4 7 4-9 7 13"/><path d="m6 19 3-5 3 3 3-6 4 8" opacity=".65"/>',
-  voronoi: '<path d="m3 5 5-2 5 5-2 5-6 2-3-4zM13 8l6-4 3 5-2 6-6 2-3-4M5 15l2 5 6 1 1-4M20 15l2 5"/>',
-  crackle: '<path d="M3 4h18v16H3zM9 4l2 6-5 4m5-4 6 2 4-4m-10 2 1 10m5-8-2 8"/>',
-  white:
+  simplexNoise: '<path d="m12 3 9 16H3zM7.5 11h9M12 19 7.5 11M12 19l4.5-8"/>',
+  voronoiNoise: '<path d="m3 5 5-2 5 5-2 5-6 2-3-4zM13 8l6-4 3 5-2 6-6 2-3-4M5 15l2 5 6 1 1-4M20 15l2 5"/>',
+  whiteNoise:
     '<g fill="currentColor" stroke="none"><rect x="4" y="4" width="3" height="3" rx=".5"/><rect x="11" y="4" width="3" height="3" rx=".5"/><rect x="17" y="6" width="3" height="3" rx=".5"/><rect x="7" y="9" width="3" height="3" rx=".5"/><rect x="14" y="10" width="3" height="3" rx=".5"/><rect x="4" y="14" width="3" height="3" rx=".5"/><rect x="10" y="15" width="3" height="3" rx=".5"/><rect x="17" y="14" width="3" height="3" rx=".5"/><rect x="6" y="18" width="2.5" height="2.5" rx=".5"/><rect x="14" y="18" width="2.5" height="2.5" rx=".5"/></g>',
-  wave: '<path d="M2 8c4-7 6 7 10 0s6 7 10 0M2 15c4-7 6 7 10 0s6 7 10 0"/>',
-  checker:
-    '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/><path d="M4 4h7v7H4zm9 9h7v7h-7z" fill="currentColor" stroke="none"/>',
   ramp: '<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6 9v6m3-7v8m3-8v8m3-8v8m3-8v8" stroke-dasharray="1 2"/>',
   mix: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
   multiply: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -67,7 +64,11 @@ const paths: Record<string, string> = {
   undo: '<path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12"/>',
   redo: '<path d="m16 4 5 5-5 5m4-5H10a6 6 0 0 0 0 12"/>',
   chevron: '<path d="m7 10 5 5 5-5"/>',
+  left: '<path d="m15 6-6 6 6 6"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
+  sparkles:
+    '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3v3m-1.5-1.5h3M5 17v4m-2-2h4"/>',
+  'arrow-up-right': '<path d="M7 17 17 7M9 7h8v8"/>',
   export: '<path d="M12 15V3m-4 4 4-4 4 4M4 14v5a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-5"/>',
   screen: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/>',
   plane: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 15 15 4"/>',
@@ -90,9 +91,7 @@ const paths: Record<string, string> = {
   json: '<path d="M9 3H7c-2 0-2 2-2 3v3c0 2-1 3-3 3 2 0 3 1 3 3v3c0 2 0 3 2 3h2m6-18h2c2 0 2 2 2 3v3c0 2 1 3 3 3-2 0-3 1-3 3v3c0 2 0 3-2 3h-2"/>',
 }
 function iconPath(name: string) {
-  if (name.startsWith('split.')) return paths.split
-  if (/^wgsl\.make[iub]?vec[234]$/.test(name)) return paths.combine
-  return paths[name] ?? (name.startsWith('wgsl.') ? paths.math : paths.nodes)
+  return paths[name] ?? paths.nodes
 }
 </script>
 <template>

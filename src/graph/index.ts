@@ -1,6 +1,5 @@
 // 编辑器和渲染器共享的节点图接口。内部模块直接引用定义处，避免循环依赖。
 export type {
-  BuiltinKind,
   Kind,
   PortType,
   ParamValue,
@@ -13,22 +12,54 @@ export type {
   ColorParam,
   TupleParam,
   NodeDefinition,
+  NodeSignature,
+  NodeLibraryMeta,
+  NodeCompileContext,
+  NodeCompiler,
   InputPort,
   OutputPort,
 } from './types'
 export {
+  defineNode,
+  rangeParam,
+  scalarParam,
+  colorParam,
+  tupleParam,
+  type NodeSpec,
+  type ParamSpec,
+  type SignatureSpec,
+} from './define'
+export {
   catalog,
   definitionOf,
+  signatureOf,
+  hasSignature,
+  nodeSignature,
+  inputsOf,
+  outputsOf,
+  paramsOf,
+  nodeLabel,
+  nodeEn,
   isKind,
+  nodeDefinitions,
   nodeKinds,
   defaultGraph,
   defaultParams,
+  defaultsOf,
   makeNode,
   isPreviewEnabled,
   outputPorts,
   outputTypeOf,
+  formatSignature,
 } from './catalog'
-export { canConnect, connectedEdges, overloadKinds, resolveGraph } from './inference'
+export {
+  adaptParamsForSignature,
+  canConnect,
+  compatibleSignatures,
+  connectedEdges,
+  overloadSignatures,
+  resolveGraph,
+} from './inference'
 export {
   affectedDescendants,
   ancestors,
@@ -40,4 +71,4 @@ export {
   type GraphIndex,
 } from './topology'
 export { compileGraph } from './compile'
-export type { ScalarOps, Lanes, Sample } from './compile/operations'
+export type { ComponentKey, NodeOutput, ShaderOps, SplitOutput } from './compile/operations'

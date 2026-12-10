@@ -1,4 +1,4 @@
-/* 运算快捷区、播放控制与预设栏的联动布局 */
+/* 运算快捷区与播放控制样式 */
 .math-group .group-items {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px 4px;
@@ -98,30 +98,6 @@
   opacity: 0.45;
   cursor: default;
 }
-.preset-list {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.preset-number {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.motion-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  letter-spacing: 0;
-  padding: 1px 4px;
-  background: #171b1abf;
-  border-radius: 3px;
-  font: 9px/1.4 var(--mono);
-  color: #fff;
-}
-@media (max-width: 1220px) {
-  .preset-caption small {
-    display: none;
-  }
-}
 @media (min-width: 731px) and (max-width: 990px) {
   .math-group .group-items {
     margin: 2px 0;
@@ -135,9 +111,6 @@
     width: 18px;
     height: 20px;
   }
-  .motion-tag {
-    display: none;
-  }
 }
 @media (max-width: 730px) {
   .math-group .library-item {
@@ -148,18 +121,5 @@
   .time-reset {
     height: 34px;
     width: 34px;
-  }
-  .preset-list {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scrollbar-width: thin;
-  }
-  .preset-card {
-    flex: 0 0 max(105px, 26%);
-    scroll-snap-align: start;
-  }
-  .motion-tag {
-    font-size: 8px;
   }
 }
