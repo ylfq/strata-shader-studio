@@ -1,4 +1,4 @@
-import { isKind, definitionOf, outputTypeOf, type GNode, type PortType } from '../graph'
+import { inputsOf, isKind, outputTypeOf, type GNode, type PortType } from '../graph'
 import { typeName } from '../math/types'
 
 export { outputTypeOf } from '../graph'
@@ -36,19 +36,12 @@ export const portTypes: Record<PortType, PortStyle> = {
   mat2: typed('mat2', '#A2D8B1', '2 × 2 矩阵'),
   mat3: typed('mat3', '#B3D989', '3 × 3 矩阵'),
   mat4: typed('mat4', '#81CA96', '4 × 4 矩阵'),
-  mat2x3: typed('mat2x3', '#A9D2BF', '2 列 3 行矩阵'),
-  mat2x4: typed('mat2x4', '#88C6AA', '2 列 4 行矩阵'),
-  mat3x2: typed('mat3x2', '#ACD299', '3 列 2 行矩阵'),
-  mat3x4: typed('mat3x4', '#99C87C', '3 列 4 行矩阵'),
-  mat4x2: typed('mat4x2', '#85C4AE', '4 列 2 行矩阵'),
-  mat4x3: typed('mat4x3', '#73BF92', '4 列 3 行矩阵'),
 }
 
 export function portTypeOf(node: GNode | undefined, inputKey?: string): PortType | null {
   if (!node || !isKind(node.kind)) return null
-  const definition = definitionOf(node.kind)
   if (inputKey === undefined) return outputTypeOf(node)
-  return definition.inputs.find(port => port.key === inputKey)?.type ?? null
+  return inputsOf(node).find(port => port.key === inputKey)?.type ?? null
 }
 
 export function wireColors(from: PortType, to: PortType): { start: string; end: string; mixed: boolean } {

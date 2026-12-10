@@ -27,7 +27,7 @@ export async function renderGraphPixels(
   const outputNode = resolvedGraph.nodes.find(n => n.kind === 'output')
 
   const usedUniforms = new Set<string>()
-  const material = makeExportMaterial(index, outputNode?.id, outputNode?.kind, store, usedUniforms, coordOverride)
+  const material = makeExportMaterial(index, outputNode, store, usedUniforms, coordOverride)
   const rt = new RenderTarget(w, h, {
     format: RGBAFormat,
     type: UnsignedByteType,

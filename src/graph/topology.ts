@@ -1,4 +1,4 @@
-import { catalog, outputTypeOf } from './catalog'
+import { definitionOf, inputsOf, isKind, nodeSignature, outputTypeOf } from './catalog'
 import { compatiblePorts } from './constraints'
 import { resolveGraph } from './inference'
 import type { Edge, GNode, Graph } from './types'
@@ -16,8 +16,10 @@ export function indexResolvedGraph(graph: Graph): GraphIndex {
   const outgoing = new Map<string, Set<string>>()
   for (const edge of graph.edges) {
     const target = nodes.get(edge.to)
-    const expected = target && catalog[target.kind]?.inputs.find(port => port.key === edge.input)?.type
-    if (!compatiblePorts(outputTypeOf(nodes.get(edge.from), edge.output), expected)) continue
+    if (!target || !isKind(target.kind)) continue
+    const expected = inputsOf(target).find(port => port.key === edge.input)?.type
+    const broadcast = Boolean(definitionOf(target.kind).broadcast)
+    if (!compatiblePorts(outputTypeOf(nodes.get(edge.from), edge.output), expected, broadcast)) continue
     let inputs = incoming.get(edge.to)
     if (!inputs) {
       inputs = new Map()
@@ -55,7 +57,7 @@ export function ancestors(index: GraphIndex, targetId: string): string[] {
 
 /**
  * 计算目标节点及其祖先子图的结构缓存键。
- * 参数值通过共享 uniform 更新，不进入缓存键；下游或无关分支改动不影响此键。
+ * 包含每个节点解析后的 signature，参数值通过共享 uniform 更新不进入缓存键。
  */
 export function subgraphKey(index: GraphIndex, targetId: string): string {
   if (!index.nodes.has(targetId)) return JSON.stringify([targetId])
@@ -63,8 +65,9 @@ export function subgraphKey(index: GraphIndex, targetId: string): string {
   const scope = new Set<string>([targetId, ...anc])
   const nodeEntries = [...scope].sort().map(id => {
     const node = index.nodes.get(id)!
+    const sigId = nodeSignature(node).id
     const connectedInputs = [...(index.incoming.get(id)?.keys() ?? [])].sort()
-    return [id, node.kind, connectedInputs] as const
+    return [id, node.kind, sigId, connectedInputs] as const
   })
   const edgesWithin: [string, string | undefined, string, string][] = []
   for (const id of [...scope].sort()) {
@@ -99,7 +102,8 @@ export function usesTimeFromIndex(index: GraphIndex, targetId: string): boolean 
     const id = pending.pop()!
     if (visited.has(id)) continue
     visited.add(id)
-    if (index.nodes.get(id)?.kind === 'time') return true
+    const node = index.nodes.get(id)
+    if (node && definitionOf(node.kind).animated) return true
     for (const edge of index.incoming.get(id)?.values() ?? []) pending.push(edge.from)
   }
   return false

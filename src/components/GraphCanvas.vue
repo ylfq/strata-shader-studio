@@ -5,9 +5,10 @@ let nextWireScope = 0
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Edge, GNode, Graph, Kind, ParamValue } from '../graph'
-import { definitionOf, isPreviewEnabled, outputPorts, outputTypeOf } from '../graph'
-import { draggedNodeKind, endNodeDrag, hasDraggedNode, readDraggedNode } from '../editor/dragNode'
+import type { Edge, GNode, Graph, Kind, Param, ParamValue } from '../graph'
+import { definitionOf, inputsOf, isPreviewEnabled, nodeEn, nodeLabel, outputsOf, outputTypeOf, paramsOf } from '../graph'
+import { resolveDrivenParam, type DrivenParamState } from '../editor/drivenValues'
+import { draggedNode, endNodeDrag, hasDraggedNode, readDraggedNode, type DraggedNode } from '../editor/dragNode'
 import { wirePath, type Point } from '../editor/wirePath'
 import { portTypes, portTypeOf } from '../editor/portTypes'
 import { describeWires, indexConnections, sameEdge, samePort, touches, type Port } from '../editor/canvas/connections'
@@ -20,7 +21,7 @@ import {
   previewSize,
   rowHeight,
 } from '../editor/canvas/layout'
-import { formulas, useGPUThumbnails } from '../editor/canvas/useGPUThumbnails'
+import { useGPUThumbnails } from '../editor/canvas/useGPUThumbnails'
 import { useViewport } from '../editor/canvas/useViewport'
 import Icon from './Icon.vue'
 import NodeParamField from './NodeParamField.vue'
@@ -39,11 +40,19 @@ const emit = defineEmits<{
   'edit-param': [id: string, key: string, value: ParamValue]
   'finish-edit': []
   add: []
-  'drop-node': [kind: Kind, x: number, y: number]
+  'drop-node': [kind: Kind, x: number, y: number, signature?: string]
 }>()
 
 type Drag = { pointerId: number; start: Point; origin: Point; id: string | undefined; point: Point }
-type DropPreview = { kind: Kind | null; x: number; y: number; width: number; height: number; label: string; color: string }
+type DropPreview = {
+  kind: Kind | null
+  x: number
+  y: number
+  width: number
+  height: number
+  label: string
+  color: string
+}
 const surface = ref<HTMLElement>()
 const tool = ref<'pointer' | 'hand'>('pointer')
 const spaceDown = ref(false)
@@ -67,12 +76,16 @@ const inputSources = computed(() => connections.value.inputs)
 const connectedOutputs = computed(() => connections.value.outputs)
 const { bounds, offset, zoom, local, world, centerPoint, setZoom, fit, wheel, previewPosition, revealPreview } =
   useViewport(surface, () => props.graph.nodes, position)
-const { readouts, readoutNodes, compilingNodes, bindCanvas } = useGPUThumbnails(props, nodesById, {
-  bounds,
-  offset,
-  zoom,
-  previewPosition,
-})
+const { readouts, portReadouts, readoutNodes, spatialNodes, compilingNodes, bindCanvas } = useGPUThumbnails(
+  props,
+  nodesById,
+  {
+    bounds,
+    offset,
+    zoom,
+    previewPosition,
+  },
+)
 defineExpose({ fit, centerPoint })
 
 // 只为当前画布用到的节点构建输入行。没有本地参数的端口仅显示连线。
@@ -80,10 +93,10 @@ const inputRows = computed(
   () =>
     new Map(
       props.graph.nodes.map(node => {
-        const definition = definitionOf(node.kind)
-        const rows = definition.inputs.map(port => ({
+        const params = paramsOf(node)
+        const rows = inputsOf(node).map(port => ({
           ...port,
-          param: definition.params.find(param => param.key === port.key),
+          param: params.find(param => param.key === port.key),
         }))
         return [node.id, rows] as const
       }),
@@ -93,11 +106,10 @@ const inputRows = computed(
 function selectForEdit(node: GNode): void {
   if (props.selected !== node.id) emit('select', node.id)
 }
-function sourceLabel(node: GNode, key: string): string {
+function drivenParamState(node: GNode, key: string, param: Param): DrivenParamState | undefined {
   const source = inputSources.value.get(node.id)?.get(key)
-  if (!source) return ''
-  const name = definitionOf(source.node.kind).label
-  return source.output ? `.${source.output} · ${name}` : name
+  if (!source) return undefined
+  return resolveDrivenParam(param, source.node, source.output, portReadouts.value, spatialNodes.value)
 }
 function position(node: GNode): Point {
   return drag.value?.id === node.id ? drag.value.point : node
@@ -161,7 +173,11 @@ function beginDrag(event: PointerEvent, node?: GNode): void {
     return
   const useHand = tool.value === 'hand' || spaceDown.value || event.button === 1
   const movable = !useHand ? node : undefined
+  if (document.activeElement instanceof HTMLElement && document.activeElement !== surface.value) {
+    document.activeElement.blur()
+  }
   if (movable) emit('select', movable.id)
+  else if (!node && event.button === 0 && !spaceDown.value && props.selected) emit('select', '')
   clearWire()
   const point = movable ? { x: movable.x, y: movable.y } : { ...offset.value }
   drag.value = {
@@ -283,18 +299,18 @@ function windowBlur(): void {
   dropPreview.value = undefined
 }
 
-function computeDropTarget(event: DragEvent, kind: Kind | null): DropPreview {
+function computeDropTarget(event: DragEvent, dragged: DraggedNode | null): DropPreview {
   const pt = world(local({ x: event.clientX, y: event.clientY }))
-  const width = kind ? cardWidth({ kind }) : 200
-  const height = kind ? cardHeight({ kind }) : 120
-  const def = kind ? definitionOf(kind) : undefined
+  const width = dragged ? cardWidth(dragged) : 200
+  const height = dragged ? cardHeight(dragged) : 120
+  const def = dragged ? definitionOf(dragged.kind) : undefined
   return {
-    kind,
+    kind: dragged?.kind ?? null,
     x: Math.round(pt.x - width / 2),
     y: Math.round(pt.y - headerHeight / 2),
     width,
     height,
-    label: def?.label ?? '放置节点',
+    label: dragged ? nodeLabel(dragged) : '放置节点',
     color: def?.color ?? '#8ed9bf',
   }
 }
@@ -303,7 +319,7 @@ function onDragOver(event: DragEvent): void {
   if (!hasDraggedNode(event)) return
   event.preventDefault()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
-  dropPreview.value = computeDropTarget(event, draggedNodeKind.value)
+  dropPreview.value = computeDropTarget(event, draggedNode.value)
 }
 
 function onDragLeave(event: DragEvent): void {
@@ -314,17 +330,17 @@ function onDragLeave(event: DragEvent): void {
 function onDrop(event: DragEvent): void {
   if (!hasDraggedNode(event)) return
   event.preventDefault()
-  const kind = readDraggedNode(event)
-  const target = computeDropTarget(event, kind)
+  const dragged = readDraggedNode(event)
+  const target = computeDropTarget(event, dragged)
   dropPreview.value = undefined
   endNodeDrag()
-  if (!kind) return
+  if (!dragged) return
   surface.value?.focus({ preventScroll: true })
-  emit('drop-node', kind, target.x, target.y)
+  emit('drop-node', dragged.kind, target.x, target.y, dragged.signature)
 }
 
-watch(draggedNodeKind, kind => {
-  if (!kind) dropPreview.value = undefined
+watch(draggedNode, next => {
+  if (!next) dropPreview.value = undefined
 })
 function nodeKey(event: KeyboardEvent, node: GNode): void {
   if (event.target !== event.currentTarget) return
@@ -469,7 +485,7 @@ onBeforeUnmount(() => {
           :ref="el => bindCanvas(node.id, el)"
           class="node-preview"
           role="img"
-          :aria-label="definitionOf(node.kind).label + '预览'"
+          :aria-label="nodeLabel(node) + '预览'"
           :data-preview-node="node.id"
           :class="{ 'moving-preview': drag?.id === node.id, 'compiling-preview': compilingNodes.has(node.id) }"
           :style="{
@@ -485,7 +501,7 @@ onBeforeUnmount(() => {
           tabindex="0"
           :data-node-id="node.id"
           :class="{ selected: selected === node.id, moving: drag?.id === node.id }"
-          :aria-label="definitionOf(node.kind).label"
+          :aria-label="nodeLabel(node)"
           :style="{
             left: position(node).x + 'px',
             top: position(node).y + 'px',
@@ -498,16 +514,16 @@ onBeforeUnmount(() => {
           @keydown="nodeKey($event, node)"
         >
           <header class="node-header">
-            <span class="node-icon"><Icon :name="node.kind" :size="16" /></span>
-            <div class="node-name" :title="definitionOf(node.kind).label + ' · ' + definitionOf(node.kind).en">
-              <strong>{{ definitionOf(node.kind).label }}</strong>
-              <span>{{ definitionOf(node.kind).en }}</span>
+            <span class="node-icon"><Icon :name="definitionOf(node.kind).icon ?? node.kind" :size="16" /></span>
+            <div class="node-name" :title="nodeLabel(node) + ' · ' + nodeEn(node)">
+              <strong>{{ nodeLabel(node) }}</strong>
+              <span>{{ nodeEn(node) }}</span>
             </div>
             <button
               class="preview-toggle"
               type="button"
               :aria-pressed="isPreviewEnabled(node)"
-              :aria-label="(isPreviewEnabled(node) ? '隐藏' : '显示') + definitionOf(node.kind).label + '预览'"
+              :aria-label="(isPreviewEnabled(node) ? '隐藏' : '显示') + nodeLabel(node) + '预览'"
               :title="isPreviewEnabled(node) ? '隐藏节点预览' : '显示节点预览'"
               @pointerdown.stop
               @click.stop="togglePreview(node)"
@@ -515,12 +531,14 @@ onBeforeUnmount(() => {
               <Icon :name="isPreviewEnabled(node) ? 'eye' : 'eye-off'" :size="15" />
             </button>
           </header>
-          <div v-for="port in outputPorts(node.kind)" :key="port.key ?? 'output'" class="output-row">
-            <span v-if="!port.key && formulas[node.kind]" class="formula">{{ formulas[node.kind] }}</span>
+          <div v-for="port in outputsOf(node)" :key="port.key ?? 'output'" class="output-row">
+            <span v-if="!port.key && definitionOf(node.kind).formula" class="formula">{{
+              definitionOf(node.kind).formula
+            }}</span>
             <span
               v-if="!port.key && readoutNodes.has(node.id)"
               class="scalar-value"
-              :aria-label="definitionOf(node.kind).label + '当前值'"
+              :aria-label="nodeLabel(node) + '当前值'"
             >
               {{ readouts[node.id] ?? '…' }}
             </span>
@@ -538,7 +556,7 @@ onBeforeUnmount(() => {
                 direction: '输出',
               }"
               :style="{ '--port-color': portTypes[port.type].color }"
-              :aria-label="definitionOf(node.kind).label + '输出' + (port.key ? port.label : portTypes[port.type].short)"
+              :aria-label="nodeLabel(node) + '输出' + (port.key ? port.label : portTypes[port.type].short)"
               @pointerenter="hoveredPort = { id: node.id, output: port.key }"
               @pointerleave="hoveredPort = undefined"
               @focus="focusedPort = { id: node.id, output: port.key }"
@@ -554,18 +572,25 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div class="ports">
-            <div v-for="port in inputRows.get(node.id)" :key="port.key" class="port-row">
+            <div
+              v-for="port in inputRows.get(node.id)"
+              :key="port.key"
+              class="port-row"
+              :class="{ 'has-param': !!port.param }"
+              :data-port-node="node.id"
+              :data-input="port.key"
+            >
               <button
                 type="button"
                 class="port input-port"
                 :data-port-node="node.id"
                 :data-input="port.key"
                 :data-port-type="port.type"
-                :class="portStates({ id: node.id, input: port.key })"
+                :class="[portStates({ id: node.id, input: port.key }), { 'socket-only': !!port.param }]"
                 :aria-pressed="samePort(pending, { id: node.id, input: port.key })"
                 v-port-tip="{ type: port.type, label: port.label, direction: '输入' }"
                 :style="{ '--port-color': portTypes[port.type].color }"
-                :aria-label="definitionOf(node.kind).label + '输入' + port.label"
+                :aria-label="nodeLabel(node) + '输入' + port.label"
                 @pointerenter="hoveredPort = { id: node.id, input: port.key }"
                 @pointerleave="hoveredPort = undefined"
                 @focus="focusedPort = { id: node.id, input: port.key }"
@@ -577,31 +602,25 @@ onBeforeUnmount(() => {
                 @contextmenu.prevent.stop="disconnect(node.id, port.key)"
               >
                 <i :class="{ connected: inputSources.get(node.id)?.has(port.key) }" />
-                {{ port.label }}
+                <template v-if="!port.param">{{ port.label }}</template>
               </button>
-              <small
-                v-if="sourceLabel(node, port.key)"
-                class="source-label"
-                :title="'由' + sourceLabel(node, port.key) + '驱动'"
-              >
-                ← {{ sourceLabel(node, port.key) }}
-              </small>
               <span
                 v-if="port.param"
                 class="param-slot"
                 @pointerdown.capture="selectForEdit(node)"
                 @focusin="selectForEdit(node)"
+                @contextmenu.prevent.stop="disconnect(node.id, port.key)"
               >
                 <NodeParamField
-                  :key="node.kind"
+                  :key="node.kind + ':' + (node.signature ?? '')"
                   :node="node"
                   :param="port.param"
-                  :driven="inputSources.get(node.id)?.has(port.key) ?? false"
+                  :label="port.label"
+                  :driven-state="drivenParamState(node, port.key, port.param)"
                   @change="emit('edit-param', node.id, port.key, $event)"
                   @finish="emit('finish-edit')"
                 />
               </span>
-              <small v-else-if="!sourceLabel(node, port.key) && port.key === 'phase'" class="default-hint">0</small>
             </div>
           </div>
         </section>
@@ -619,7 +638,11 @@ onBeforeUnmount(() => {
         }"
       >
         <header class="drop-ghost-header">
-          <Icon v-if="dropPreview.kind" :name="dropPreview.kind" :size="15" />
+          <Icon
+            v-if="dropPreview.kind"
+            :name="definitionOf(dropPreview.kind).icon ?? dropPreview.kind"
+            :size="15"
+          />
           <strong>{{ dropPreview.label }}</strong>
         </header>
       </div>
@@ -900,7 +923,7 @@ onBeforeUnmount(() => {
 }
 .formula,
 .scalar-value {
-  font: 10px/1 var(--canvas-mono);
+  font: 10px/1.4 var(--canvas-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -920,6 +943,7 @@ onBeforeUnmount(() => {
   right: 0;
 }
 .port-row {
+  position: relative;
   height: var(--row-height);
   box-sizing: border-box;
   display: flex;
@@ -927,28 +951,16 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding-right: 10px;
 }
-.source-label,
-.default-hint {
-  font: 10px/1 var(--canvas-mono);
-  color: #a6b6ae;
-}
-.source-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.default-hint {
-  margin-left: auto;
+.port-row.has-param {
+  padding-left: 10px;
+  gap: 0;
 }
 .param-slot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  min-width: 46px;
-  max-width: 66px;
-  flex: 0 0 auto;
-  margin-left: auto;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   cursor: default;
 }
 .port {
@@ -969,7 +981,27 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 .input-port {
-  padding: 0 6px 0 12px;
+  padding: 0 4px 0 12px;
+  flex: 0 0 auto;
+}
+.input-port.socket-only {
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 24px;
+  padding: 0;
+  z-index: 2;
+}
+.input-port.socket-only:hover,
+.input-port.socket-only:focus-visible,
+.input-port.socket-only.port-pending,
+.input-port.socket-only.port-related {
+  background: transparent;
+}
+.input-port.socket-only i {
+  left: 1.5px;
 }
 .output-port {
   margin-left: auto;

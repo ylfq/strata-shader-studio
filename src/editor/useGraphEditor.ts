@@ -1,10 +1,15 @@
 import { computed, ref, watch } from 'vue'
 import {
+  adaptParamsForSignature,
+  compatibleSignatures,
   connectedEdges,
   defaultParams,
+  definitionOf,
   isPreviewEnabled,
   makeNode,
+  nodeSignature,
   resolveGraph,
+  signatureOf,
   type GNode,
   type Graph,
   type Kind,
@@ -16,7 +21,10 @@ import { useDocument } from './useDocument'
 
 function initialSelection(graph: Graph): string {
   return (
-    graph.nodes.find((n) => ['marble', 'voronoi', 'wave'].includes(n.kind))?.id ?? graph.nodes[0]?.id ?? ''
+    graph.nodes.find((n) => definitionOf(n.kind).group === '噪声')?.id ??
+    graph.nodes.find((n) => n.kind !== 'uv' && n.kind !== 'output')?.id ??
+    graph.nodes[0]?.id ??
+    ''
   )
 }
 
@@ -28,18 +36,21 @@ export function useGraphEditor() {
   const selected = ref(initialSelection(graph.value))
   const current = computed(() => resolved.value.nodes.find((n) => n.id === selected.value))
   const drivenInputs = computed(
-    () => new Set(graph.value.edges.filter((e) => e.to === selected.value).map((e) => e.input))
+    () => new Set(graph.value.edges.filter((e) => e.to === selected.value).map((e) => e.input)),
+  )
+  const compatibleNodeSignatures = computed(() =>
+    selected.value ? new Set(compatibleSignatures(graph.value, selected.value)) : new Set<string>(),
   )
 
   // 撤销或重做可能移除选中节点。只在原选择失效时切换焦点。
   watch(
     doc,
     ({ graph }) => {
-      if (graph.nodes.some((n) => n.id === selected.value)) return
+      if (!selected.value || graph.nodes.some((n) => n.id === selected.value)) return
       selected.value =
         graph.nodes.find((n) => n.kind !== 'uv' && n.kind !== 'output')?.id ?? graph.nodes[0]?.id ?? ''
     },
-    { flush: 'sync' }
+    { flush: 'sync' },
   )
 
   function select(id: string): void {
@@ -60,7 +71,7 @@ export function useGraphEditor() {
   }
 
   /** 返回是否新增节点。每张图只有一个纹理输出，重复添加时定位已有节点。 */
-  function addNode(kind: Kind, center: Pick<GNode, 'x' | 'y'>, exact = false): boolean {
+  function addNode(kind: Kind, center: Pick<GNode, 'x' | 'y'>, exact = false, signature?: string): boolean {
     const nodes = graph.value.nodes
     if (kind === 'output') {
       const existing = nodes.find((n) => n.kind === 'output')
@@ -78,7 +89,7 @@ export function useGraphEditor() {
       }
     }
     remember()
-    const node = makeNode(kind, x, y)
+    const node = makeNode(kind, x, y, signature)
     nodes.push(node)
     selected.value = node.id
     return true
@@ -128,28 +139,59 @@ export function useGraphEditor() {
   }
 
   // 每个推断签名只记录用户覆盖的值。断线或换回之前的签名时恢复相应参数。
-  function editableParams(node: GNode, kind: Kind): Params {
-    if (node.kind === kind) return node.params
+  function editableParams(node: GNode, active: GNode): Params {
+    const baseSig = nodeSignature(node).id
+    const activeSig = nodeSignature(active).id
+    if (baseSig === activeSig) return node.params
     node.overloadParams ??= {}
-    node.overloadParams[kind] ??= {}
-    return node.overloadParams[kind]
+    node.overloadParams[activeSig] ??= {}
+    return node.overloadParams[activeSig]
+  }
+
+  function sameParamValue(a: ParamValue | undefined, b: ParamValue): boolean {
+    if (Object.is(a, b)) return true
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   }
 
   function editNodeParam(id: string, key: string, value: ParamValue): void {
     const node = graph.value.nodes.find((n) => n.id === id)
     const active = resolved.value.nodes.find((n) => n.id === id)
-    if (!node || !active || active.params[key] === value) return
+    if (!node || !active || sameParamValue(active.params[key], value)) return
     if (graph.value.edges.some((e) => e.to === id && e.input === key)) return
     remember(id + ':' + key)
-    editableParams(node, active.kind)[key] = value
+    editableParams(node, active)[key] = value
   }
 
   function resetParams(): void {
     const node = graph.value.nodes.find((n) => n.id === selected.value)
     const active = current.value
     if (!node || !active) return
+    const defaults = defaultParams(active.kind, active.signature)
+    if (Object.entries(defaults).every(([key, value]) => sameParamValue(active.params[key], value))) return
     remember()
-    Object.assign(editableParams(node, active.kind), defaultParams(active.kind))
+    Object.assign(editableParams(node, active), defaults)
+  }
+
+  function setNodeSignature(id: string, signatureId: string): void {
+    const node = graph.value.nodes.find((n) => n.id === id)
+    const active = resolved.value.nodes.find((n) => n.id === id)
+    if (!node || !active) return
+    const target = signatureOf(node.kind, signatureId)
+    if (nodeSignature(active).id === target.id && nodeSignature(node).id === target.id) return
+    if (!compatibleSignatures(graph.value, id).includes(target.id)) return
+    remember()
+    const prevSig = nodeSignature(node)
+    if (prevSig.id !== target.id) {
+      node.overloadParams ??= {}
+      node.overloadParams[prevSig.id] = { ...node.params }
+      const nextParams = adaptParamsForSignature(node, target)
+      node.params = { ...nextParams, ...node.overloadParams[target.id] }
+      delete node.overloadParams[target.id]
+      if (Object.keys(node.overloadParams).length === 0) delete node.overloadParams
+    }
+    const primaryId = definitionOf(node.kind).signatures[0]!.id
+    if (target.id === primaryId) delete node.signature
+    else node.signature = target.id
   }
 
   return {
@@ -159,6 +201,7 @@ export function useGraphEditor() {
     selected,
     current,
     drivenInputs,
+    compatibleNodeSignatures,
     saveStatus,
     canUndo,
     canRedo,
@@ -175,6 +218,7 @@ export function useGraphEditor() {
     disconnect,
     togglePreview,
     editNodeParam,
+    setNodeSignature,
     resetParams,
   }
 }

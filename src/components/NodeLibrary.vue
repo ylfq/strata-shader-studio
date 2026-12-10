@@ -1,44 +1,58 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { nodeKinds, definitionOf, type Kind } from '../graph'
+import { definitionOf, nodeEn, nodeKinds, nodeLabel, type Kind } from '../graph'
 import { endNodeDrag, startNodeDrag } from '../editor/dragNode'
-import { componentGroup, isComponentKind, mathItems, matchesMath, type MathItem } from '../editor/mathLibrary'
+import { componentGroup, mathItems, matchesMath, type MathItem } from '../editor/mathLibrary'
 import Icon from './Icon.vue'
 import MathLibrary from './MathLibrary.vue'
 
-defineEmits<{ add: [kind: Kind]; help: [] }>()
+defineEmits<{ add: [kind: Kind, signature?: string]; help: [] }>()
 const searchBox = ref<HTMLInputElement>()
 const mathLibrary = ref<InstanceType<typeof MathLibrary>>()
 const query = ref('')
 const collapsed = ref<string[]>([])
+
+interface LibraryEntry {
+  key: string
+  kind: Kind
+  signature?: string
+}
+
 interface LibraryGroup {
   name: string
   en: string
-  kinds: Kind[]
+  items: LibraryEntry[]
 }
 
+const entry = (kind: Kind, signature?: string): LibraryEntry => ({
+  key: signature ? `${kind}:${signature}` : kind,
+  kind,
+  ...(signature ? { signature } : {}),
+})
+
 const libraryGroups: LibraryGroup[] = [
-  { name: '输入', en: 'INPUT', kinds: ['uv', 'value', 'time'] },
+  { name: '输入', en: 'INPUT', items: ['uv', 'value', 'time'].map((k) => entry(k)) },
+  { name: '变换', en: 'TRANSFORM', items: ['transformMatrix', 'transform'].map((k) => entry(k)) },
   {
     name: componentGroup,
     en: 'COMPONENTS',
-    kinds: ['wgsl.makevec2', 'split.vec2', 'wgsl.makevec3', 'split.vec3', 'wgsl.makevec4', 'split.vec4'],
+    items: [entry('combine'), entry('combineMatrix'), entry('split'), entry('splitMatrix')],
   },
   {
     name: '基础运算',
     en: 'MATH',
-    kinds: ['add', 'subtract', 'product', 'divide', 'min', 'max', 'sin', 'cos', 'abs', 'fract'],
+    items: ['add', 'subtract', 'product', 'divide', 'min', 'max', 'sin', 'cos', 'abs', 'fract'].map((k) => entry(k)),
   },
   {
-    name: '纹理生成',
-    en: 'GENERATORS',
-    kinds: ['marble', 'perlin', 'simplex', 'ridged', 'noise', 'voronoi', 'crackle', 'white', 'wave', 'checker'],
+    name: '噪声',
+    en: 'NOISE',
+    items: ['whiteNoise', 'valueNoise', 'perlinNoise', 'simplexNoise', 'voronoiNoise'].map((k) => entry(k)),
   },
-  { name: '颜色处理', en: 'COLOR', kinds: ['ramp', 'mix', 'multiply'] },
-  { name: '输出', en: 'OUTPUT', kinds: ['output'] },
+  { name: '颜色处理', en: 'COLOR', items: ['ramp', 'mix', 'multiply'].map((k) => entry(k)) },
+  { name: '输出', en: 'OUTPUT', items: [entry('output')] },
 ]
 
-const componentItems = mathItems.filter((item) => isComponentKind(item.kind))
+const componentItems = mathItems.filter((item) => item.component)
 const familyCount = new Set(mathItems.map((item) => item.name)).size
 const term = computed(() => query.value.trim().toLowerCase())
 
@@ -47,7 +61,7 @@ const matches = computed(() => {
   const byName = new Map<string, MathItem>()
   if (term.value) {
     for (const item of mathItems) {
-      if (!item.kind.startsWith('wgsl.') || isComponentKind(item.kind) || byName.has(item.name)) continue
+      if (!item.quickSearch || byName.has(item.name)) continue
       if (matchesMath(item, term.value)) byName.set(item.name, item)
     }
   }
@@ -58,22 +72,37 @@ const quickResults = computed(() => {
   return [...matches.value].sort((a, b) => exact(b) - exact(a)).slice(0, 4)
 })
 
+function searchComponents(q: string): LibraryEntry[] {
+  const seenOverloadable = new Set<Kind>()
+  const result: LibraryEntry[] = []
+  for (const item of componentItems) {
+    if (!matchesMath(item, q)) continue
+    if (definitionOf(item.kind).overloadable) {
+      if (seenOverloadable.has(item.kind)) continue
+      seenOverloadable.add(item.kind)
+    }
+    result.push(entry(item.kind, item.signatureId))
+  }
+  return result
+}
+
 const groups = computed(() =>
   libraryGroups
     .map((group) => {
-      const kinds =
+      const items =
         group.en === 'COMPONENTS' && term.value
-          ? componentItems.filter((item) => matchesMath(item, term.value)).map((item) => item.kind)
-          : group.kinds.filter((kind) => {
-              const { label, en } = definitionOf(kind)
-              return [label, en, kind].join(' ').toLowerCase().includes(term.value)
+          ? searchComponents(term.value)
+          : group.items.filter((item) => {
+              const label = nodeLabel(item)
+              const en = nodeEn(item)
+              return [label, en, item.kind, item.signature ?? ''].join(' ').toLowerCase().includes(term.value)
             })
-      let count = kinds.length
-      if (group.en === 'MATH') count = query.value ? matches.value.length || kinds.length : familyCount
+      let count = items.length
+      if (group.en === 'MATH') count = query.value ? matches.value.length || items.length : familyCount
       if (group.en === 'COMPONENTS' && !query.value) count = componentItems.length
-      return { ...group, kinds, count }
+      return { ...group, items, count }
     })
-    .filter((group) => group.count > 0)
+    .filter((group) => group.count > 0),
 )
 
 function toggleGroup(key: string): void {
@@ -101,7 +130,9 @@ defineExpose({ focusSearch })
       <div class="eyebrow">NODE LIBRARY</div>
       <div class="heading-line">
         <h2>节点库</h2>
-        <span class="count-tag" title="含各运算的类型签名">{{ nodeKinds.length }}</span>
+        <span class="count-tag" :title="`共 ${nodeKinds.length} 个节点类型（含 ${mathItems.length} 个运算签名）`">{{
+          nodeKinds.length
+        }}</span>
       </div>
     </div>
     <label class="search-field">
@@ -141,9 +172,9 @@ defineExpose({ focusSearch })
           <button
             v-if="group.en === 'COMPONENTS' && !query"
             class="browse-components"
-            @click="mathLibrary?.open('', 'Split', componentGroup)"
+            @click="mathLibrary?.open('', 'Combine', componentGroup)"
           >
-            选择向量类型
+            选择组合与拆分类型
             <span aria-hidden="true">›</span>
           </button>
           <button
@@ -161,26 +192,26 @@ defineExpose({ focusSearch })
             class="math-result"
             draggable="true"
             :title="'点击选择签名，或拖入画布添加 ' + result.label"
-            @dragstart="startNodeDrag($event, result.kind)"
+            @dragstart="startNodeDrag($event, result.kind, result.signatureId)"
             @dragend="endNodeDrag"
             @click="mathLibrary?.open(query, result.name)"
           >
             {{ result.name }}
           </button>
           <button
-            v-for="kind in group.kinds"
-            :key="kind"
+            v-for="item in group.items"
+            :key="item.key"
             class="library-item"
             draggable="true"
-            :title="'点击或拖入画布添加' + definitionOf(kind).label"
-            @dragstart="startNodeDrag($event, kind)"
+            :title="'点击或拖入画布添加' + nodeLabel(item)"
+            @dragstart="startNodeDrag($event, item.kind, item.signature)"
             @dragend="endNodeDrag"
-            @click="$emit('add', kind)"
+            @click="$emit('add', item.kind, item.signature)"
           >
-            <span :style="{ '--node-color': definitionOf(kind).color }" class="kind-icon">
-              <Icon :name="kind" :size="15" />
+            <span :style="{ '--node-color': definitionOf(item.kind).color }" class="kind-icon">
+              <Icon :name="definitionOf(item.kind).icon ?? item.kind" :size="15" />
             </span>
-            <span>{{ definitionOf(kind).label }}</span>
+            <span>{{ nodeLabel(item) }}</span>
             <Icon class="item-add" name="plus" :size="13" />
           </button>
         </div>
@@ -193,5 +224,5 @@ defineExpose({ focusSearch })
       <kbd>?</kbd>
     </button>
   </aside>
-  <MathLibrary ref="mathLibrary" @add="$emit('add', $event)" />
+  <MathLibrary ref="mathLibrary" @add="(kind, sig) => $emit('add', kind, sig)" />
 </template>

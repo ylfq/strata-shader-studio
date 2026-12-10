@@ -1,24 +1,37 @@
-import type { Edge, Kind, OutputPort, PortType } from './types'
+import { isScalarType, laneCount, laneType, matrixSize } from '../math/types'
+import type { Edge, OutputPort, PortType } from './types'
 
 /** 候选签名只包含连线约束所需的信息，求解器无需访问参数或节点目录。 */
 export interface Signature {
-  kind: Kind
+  id: string
   inputs: { key: string; type: PortType }[]
   outputs: OutputPort[]
+  broadcast?: boolean
 }
 type Choices = Map<string, readonly Signature[]>
 
+/**
+ * 端口兼容规则：
+ * 1. 类型完全一致；
+ * 2. 声明 `broadcast: true` 的节点允许同标量族标量连入向量输入端口（如 f32 -> vec2/3/4、灰度标量 -> RGB 颜色、bool -> bvec3）。
+ */
 export function compatiblePorts(
   emitted: PortType | null | undefined,
-  expected: PortType | undefined
+  expected: PortType | undefined,
+  broadcast = false,
 ): boolean {
-  return !!emitted && (emitted === expected || (emitted === 'scalar' && expected === 'color'))
+  if (!emitted || !expected) return false
+  if (emitted === expected) return true
+  if (broadcast && isScalarType(emitted) && !matrixSize(expected) && laneCount(expected) > 1) {
+    return laneType(expected) === emitted
+  }
+  return false
 }
 
 const inputType = (s: Signature, e: Edge) => s.inputs.find(p => p.key === e.input)?.type
 const outputType = (s: Signature, e: Edge) => s.outputs.find(p => p.key === e.output)?.type
 
-// 每条连线同时约束两端。保留完整签名，才能表达比较、归约和矩阵运算的异型输出。
+// 每条连线同时约束两端。保留完整签名，才能表达比较、归约、广播和矩阵运算的异型输出。
 export function inferSignatures(choices: Choices, edges: Edge[]): Map<string, Signature> | null {
   const incoming = new Map<string, Edge[]>()
   const outgoing = new Map<string, Edge[]>()
@@ -48,8 +61,8 @@ export function inferSignatures(choices: Choices, edges: Edge[]): Map<string, Si
   const first = (domains: Choices) => new Map([...domains].map(([id, options]) => [id, options[0]!]))
   const preferred = first(choices)
   const matches = (source: Signature, target: Signature, edge: Edge) =>
-    compatiblePorts(outputType(source, edge), inputType(target, edge))
-  // 默认签名全部兼容时直接复用，保留旧文档中标量接入颜色端口时的向量参数。
+    compatiblePorts(outputType(source, edge), inputType(target, edge), target.broadcast)
+  // 默认签名全部兼容时直接复用，保留标量接入颜色端口时的默认行为。
   if (edges.every(e => matches(preferred.get(e.from)!, preferred.get(e.to)!, e))) return preferred
 
   const neighbors = (id: string) => [...incoming.get(id)!, ...outgoing.get(id)!]
@@ -62,7 +75,7 @@ export function inferSignatures(choices: Choices, edges: Edge[]): Map<string, Si
       const possibleSources = sources.filter(source => targets.some(target => matches(source, target, edge)))
       if (!possibleSources.length) return null
       const possibleTargets = targets.filter(target =>
-        possibleSources.some(source => matches(source, target, edge))
+        possibleSources.some(source => matches(source, target, edge)),
       )
       for (const [id, narrowed] of [
         [edge.from, possibleSources],

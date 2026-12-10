@@ -1,14 +1,15 @@
 import { uint, uniform } from 'three/tsl'
-import type { UniformNode } from 'three/webgpu'
+import type { Node, UniformNode } from 'three/webgpu'
 import type { GNode, Graph, ParamValue } from '../graph'
 import { laneType, type MathType } from '../math/types'
-import type { GPULane } from './mathGPU'
+
+export type ScalarNode = Node<'float'> | Node<'int'> | Node<'uint'> | Node<'bool'>
 
 interface UniformEntry {
   nodeId: string
   paramKey: string
   channel: number | undefined
-  expr: GPULane
+  expr: ScalarNode
   current: number
   refs: number
   write: (value: number) => void
@@ -44,7 +45,7 @@ export class UniformStore {
     channel?: number,
     valueType: MathType = 'scalar',
     tracker?: Set<string>,
-  ): GPULane {
+  ): ScalarNode {
     const key = `${nodeId}|${paramKey}|${channel ?? '-'}|${valueType}`
     let entry = this.entries.get(key)
     if (!entry) {

@@ -52,6 +52,8 @@ export class GPUService {
 
   /** 需要展示标量读数的节点 ID 集合。 */
   readonly readoutNodes: Ref<ReadonlySet<string>> = shallowRef(new Set())
+  /** 输出随采样坐标（UV）逐像素变化的空间节点 ID 集合。 */
+  readonly spatialNodes: Ref<ReadonlySet<string>> = shallowRef(new Set())
   /** 首次编译尚未产出首帧的缩略图节点 ID 集合（用于显示骨架占位）。 */
   readonly compilingNodes: Ref<ReadonlySet<string>> = shallowRef(new Set())
 
@@ -60,7 +62,14 @@ export class GPUService {
 
   private graph: Graph = { nodes: [], edges: [] }
   private index: GraphIndex = { nodes: new Map(), incoming: new Map(), outgoing: new Map() }
-  private readoutPlan: GraphReadoutPlan = { nodes: new Map(), items: [], hasAnimatedReadout: false }
+  private readoutPlan: GraphReadoutPlan = {
+    nodes: new Map(),
+    spatialNodes: new Set(),
+    readoutNodeIds: new Set(),
+    items: [],
+    totalWords: 0,
+    hasAnimatedReadout: false,
+  }
   private lastReadoutKey = ''
 
   private selectedId = ''
@@ -118,12 +127,38 @@ export class GPUService {
     return 'thumb:' + subgraphKey(this.index, nodeId)
   }
 
+  private markAffectedDirty(changedNodes: ReadonlySet<string>): boolean {
+    if (changedNodes.size === 0) return false
+    const affected = affectedDescendants(this.index, changedNodes)
+    let shouldWake = false
+
+    const out = this.outputNode()
+    if (this.mainSurface && out && affected.has(out.id)) {
+      this.mainSurface.dirty = true
+      shouldWake = true
+    }
+
+    for (const surface of this.thumbnails.values()) {
+      if (affected.has(surface.nodeId)) {
+        surface.dirty = true
+        if (surface.visible) shouldWake = true
+      }
+    }
+
+    if (this.readoutPlan.items.some(it => affected.has(it.nodeId))) {
+      this.readoutsDirty = true
+      shouldWake = true
+    }
+
+    return shouldWake
+  }
+
   setGraph(resolved: Graph): void {
     this.graph = resolved
     this.index = indexResolvedGraph(resolved)
     this.readoutPlan = planGraphReadouts(resolved, this.index)
 
-    const nextReadoutIds = new Set(this.readoutPlan.items.map(i => i.id))
+    const nextReadoutIds = this.readoutPlan.readoutNodeIds
     const prevReadoutIds = this.readoutNodes.value
     if (
       nextReadoutIds.size !== prevReadoutIds.size ||
@@ -132,14 +167,20 @@ export class GPUService {
       this.readoutNodes.value = nextReadoutIds
     }
 
-    const changedParams = this.store.sync(resolved, this.index.nodes)
-    const affected = affectedDescendants(this.index, changedParams)
+    const nextSpatialIds = this.readoutPlan.spatialNodes
+    const prevSpatialIds = this.spatialNodes.value
+    if (
+      nextSpatialIds.size !== prevSpatialIds.size ||
+      [...nextSpatialIds].some(id => !prevSpatialIds.has(id))
+    ) {
+      this.spatialNodes.value = nextSpatialIds
+    }
 
     const out = this.outputNode()
     const nextMainKey = this.mainProgramKey()
     const mainAnimated = out ? usesTimeFromIndex(this.index, out.id) : false
     if (this.mainSurface) {
-      if (nextMainKey !== this.mainSurface.programKey || (out && affected.has(out.id))) {
+      if (nextMainKey !== this.mainSurface.programKey) {
         this.mainSurface.dirty = true
       }
       this.mainSurface.programKey = nextMainKey
@@ -149,7 +190,7 @@ export class GPUService {
     for (const surface of this.thumbnails.values()) {
       const nextKey = this.thumbProgramKey(surface.nodeId)
       const nextAnimated = this.readoutPlan.nodes.get(surface.nodeId)?.animated ?? false
-      if (nextKey !== surface.programKey || affected.has(surface.nodeId)) {
+      if (nextKey !== surface.programKey) {
         surface.dirty = true
       }
       surface.programKey = nextKey
@@ -157,15 +198,28 @@ export class GPUService {
     }
 
     const nextReadoutKey = JSON.stringify(
-      this.readoutPlan.items.map(it => [it.id, it.type, subgraphKey(this.index, it.id)]),
+      this.readoutPlan.items.map(it => [it.key, it.type, subgraphKey(this.index, it.nodeId)]),
     )
-    if (nextReadoutKey !== this.lastReadoutKey || this.readoutPlan.items.some(it => affected.has(it.id))) {
+    if (nextReadoutKey !== this.lastReadoutKey) {
       this.readoutsDirty = true
       this.lastReadoutKey = nextReadoutKey
     }
 
+    const changedParams = this.store.sync(resolved, this.index.nodes)
+    this.markAffectedDirty(changedParams)
+
     this.syncCompilingSet()
     this.wake()
+  }
+
+  /** 节点属性修改时仅同步共享 uniform，并按受影响的下游表面按需唤醒渲染。 */
+  syncParams(resolved?: Graph): void {
+    if (resolved && resolved !== this.graph) {
+      this.setGraph(resolved)
+      return
+    }
+    const changed = this.store.sync(this.graph, this.index.nodes)
+    if (this.markAffectedDirty(changed)) this.wake()
   }
 
   setSeconds(seconds: number): void {
@@ -343,7 +397,7 @@ export class GPUService {
   private buildMainProgram(index: GraphIndex, outId: string | undefined, fullKey: string): CompiledProgram {
     const out = outId ? index.nodes.get(outId) : undefined
     const uniforms = new Set<string>()
-    const { material, sphere } = makeSurfaceMaterial(index, out?.id, out?.kind, this.store, uniforms, {
+    const { material, sphere } = makeSurfaceMaterial(index, out, this.store, uniforms, {
       sphere: true,
     })
     return { fullKey, material, sphere, uniforms }
@@ -352,7 +406,7 @@ export class GPUService {
   private buildThumbProgram(index: GraphIndex, nodeId: string, fullKey: string): CompiledProgram {
     const node = index.nodes.get(nodeId)
     const uniforms = new Set<string>()
-    const { material, sphere } = makeSurfaceMaterial(index, node?.id, node?.kind, this.store, uniforms, {
+    const { material, sphere } = makeSurfaceMaterial(index, node, this.store, uniforms, {
       sphere: false,
     })
     return { fullKey, material, sphere, uniforms }
@@ -370,8 +424,8 @@ export class GPUService {
     if (this.disposed || this.ctx.status.value !== 'ready') return
 
     if (this.storeNeedsSync) {
-      this.store.sync(this.graph, this.index.nodes)
       this.storeNeedsSync = false
+      this.markAffectedDirty(this.store.sync(this.graph, this.index.nodes))
     }
     this.store.seconds.value = this.seconds
 
@@ -385,7 +439,7 @@ export class GPUService {
       const mainKey = main.programKey
       const ready = this.programs.request(mainKey, 0, () => this.buildMainProgram(snapshotIndex, outId, mainKey))
       if (ready) {
-        this.store.sync(this.graph, this.index.nodes)
+        this.markAffectedDirty(this.store.sync(this.graph, this.index.nodes))
         if (ready.sphere) ready.sphere.value = main.mode === 'sphere' ? 1 : 0
         this.ctx.drawSurface(main.target, main.width, main.height, ready.material, main.mode, main.yaw)
         main.activeProgramKey = mainKey
@@ -425,10 +479,10 @@ export class GPUService {
 
     if (compilingChanged) this.syncCompilingSet()
 
-    // 3. 派发标量数值读数计算
+    // 3. 派发数值读数计算
     if (this.readoutsDirty || this.readoutKernel.needsCatchup) {
       this.readoutsDirty = false
-      this.readoutKernel.dispatch(this.index, this.readoutPlan.items)
+      this.readoutKernel.dispatch(this.index, this.readoutPlan.items, this.readoutPlan.totalWords)
     }
   }
 

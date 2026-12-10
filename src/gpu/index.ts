@@ -1,7 +1,15 @@
 export { GPUContext, type GPUStatus, type PreviewMode } from './context'
 export { UniformStore } from './uniforms'
-export { buildLanes, lanesToRGB, makeExportMaterial, makeSurfaceMaterial } from './expression'
+export { buildExpression, valueToRGB, makeExportMaterial, makeSurfaceMaterial } from './expression'
 export { ProgramCache, type CompiledProgram } from './programs'
-export { formulas, formatScalarReadout, planGraphReadouts, ReadoutKernel } from './readouts'
+export {
+  formatScalarReadout,
+  formatTypedScalar,
+  planGraphReadouts,
+  ReadoutKernel,
+  readoutPortKey,
+  type PortReadout,
+} from './readouts'
 export { exportGraphPNG, renderGraphBlob, renderGraphPixels } from './export'
 export { GPUService, gpuServiceKey } from './scheduler'
+export { ShowcaseRenderer, type ShowcaseSurfaceOptions } from './showcase'

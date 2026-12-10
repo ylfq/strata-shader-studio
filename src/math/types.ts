@@ -11,15 +11,15 @@ export const vectorTypes = {
   bool: { 2: 'bvec2', 3: 'bvec3', 4: 'bvec4' },
 } as const satisfies Record<ScalarType, Record<Width, string>>
 
-/** 外层索引为列数，内层索引为行数。方阵在文档中使用 mat2 等短名。 */
+/** 方阵类型（2×2、3×3、4×4），与 Three.js TSL / WGSL 原生方阵类型一一对应。 */
 export const matrixTypes = {
-  2: { 2: 'mat2', 3: 'mat2x3', 4: 'mat2x4' },
-  3: { 2: 'mat3x2', 3: 'mat3', 4: 'mat3x4' },
-  4: { 2: 'mat4x2', 3: 'mat4x3', 4: 'mat4' },
-} as const satisfies Record<Width, Record<Width, string>>
+  2: 'mat2',
+  3: 'mat3',
+  4: 'mat4',
+} as const satisfies Record<Width, string>
 
 export type VectorType = (typeof vectorTypes)[ScalarType][Width]
-export type MatrixType = (typeof matrixTypes)[Width][Width]
+export type MatrixType = (typeof matrixTypes)[Width]
 export type MathType = ScalarType | VectorType | MatrixType
 
 export const scalarWgsl: Record<ScalarType, string> = { scalar: 'f32', int: 'i32', uint: 'u32', bool: 'bool' }
@@ -32,14 +32,21 @@ export interface MathInput {
   label: string
   type: MathType
   defaults: number[]
+  description?: string | undefined
+}
+
+/** 单个可复用的原生 WGSL 辅助函数描述符（编译为标准 Three.js FunctionNode 并按依赖图按需引入）。 */
+export interface WgslHelper {
+  readonly code: string
+  readonly includes?: readonly WgslHelper[] | undefined
 }
 
 export interface MathOptions {
   description?: string | undefined
   /** 为真时 WGSL 代码是一段包含 return 的函数体，否则是一条表达式。 */
   wgslBody?: boolean | undefined
-  /** 在调用函数前声明的共享辅助函数。 */
-  wgslPrelude?: string | undefined
+  /** 当前运算依赖的标准 WGSL 辅助函数列表（由 Three.js FunctionNode includes 管理）。 */
+  wgslIncludes?: readonly WgslHelper[] | undefined
 }
 
 /** 一条记录对应一个具体重载。id 用于保存节点，name 用于展示运算名，output 表示单个返回值的完整类型。 */
@@ -53,15 +60,12 @@ export interface MathSpec extends MathOptions {
   wgsl: string
 }
 
-// 从同一张类型表反向建立尺寸索引，调用方可直接用返回的列数和行数查找向量类型。
-const dimensions = new Map<MathType, [columns: Width, rows: Width]>()
-for (const columns of widths) {
-  for (const rows of widths) dimensions.set(matrixTypes[columns][rows], [columns, rows])
-}
+// 从方阵类型表反向建立阶数索引，调用方可直接查到方阵维数。
+const matrixSizes = new Map<MathType, Width>()
+for (const size of widths) matrixSizes.set(matrixTypes[size], size)
 
-export function matrixDims(type: MathType): [columns: Width, rows: Width] | null {
-  const size = dimensions.get(type)
-  return size ? [...size] : null
+export function matrixSize(type: MathType): Width | null {
+  return matrixSizes.get(type) ?? null
 }
 
 export function isScalarType(type: MathType): type is ScalarType {
@@ -69,8 +73,8 @@ export function isScalarType(type: MathType): type is ScalarType {
 }
 
 export function laneCount(type: MathType): number {
-  const dims = matrixDims(type)
-  if (dims) return dims[0] * dims[1]
+  const size = matrixSize(type)
+  if (size) return size * size
   if (type === 'uv') return 2
   if (type === 'color') return 3
   return type.includes('vec') ? Number(type.at(-1)) : 1
@@ -85,8 +89,8 @@ export function laneType(type: MathType): ScalarType {
 
 /** 统一生成 WGSL 声明和编辑器签名中显示的类型名。 */
 export function typeName(type: MathType): string {
-  const dims = matrixDims(type)
-  if (dims) return `mat${dims[0]}x${dims[1]}<f32>`
+  const size = matrixSize(type)
+  if (size) return `mat${size}x${size}<f32>`
   const base = scalarWgsl[laneType(type)]
   const count = laneCount(type)
   return count > 1 ? `vec${count}<${base}>` : base
@@ -109,12 +113,14 @@ export function arg(
   type: MathType = 'scalar',
   defaults: number | number[] = 0,
   label = key.toUpperCase(),
+  description?: string,
 ): MathInput {
   return {
     key,
     label,
     type,
     defaults: Array.isArray(defaults) ? defaults : Array<number>(laneCount(type)).fill(defaults),
+    ...(description !== undefined ? { description } : {}),
   }
 }
 

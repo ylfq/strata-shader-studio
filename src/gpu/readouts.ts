@@ -1,42 +1,11 @@
 import { ref, type Ref } from 'vue'
-import { ReadbackBuffer, type ComputeNode, type Node, type StorageBufferNode } from 'three/webgpu'
-import { bitcast, float, floatBitsToUint, Fn, instancedArray, select, uint } from 'three/tsl'
-import { definitionOf, subgraphKey, type Graph, type GraphIndex, type Kind } from '../graph'
-import type { ScalarType } from '../math/types'
+import { ReadbackBuffer, VarNode, type ComputeNode, type Node, type StorageBufferNode } from 'three/webgpu'
+import { bitcast, element, float, floatBitsToUint, Fn, instancedArray, select, split, uint, vec2 } from 'three/tsl'
+import { definitionOf, nodeSignature, outputTypeOf, paramsOf, subgraphKey, type Graph, type GraphIndex } from '../graph'
+import { components, laneCount, laneType, matrixSize, type MathType, type ScalarType } from '../math/types'
 import type { GPUContext } from './context'
-import { buildLanes } from './expression'
-import type { GPULane } from './mathGPU'
+import { buildExpression } from './expression'
 import type { UniformStore } from './uniforms'
-
-/** 快捷标量节点标题下方显示的数学公式。 */
-export const formulas: Partial<Record<Kind, string>> = {
-  time: 't × speed + offset',
-  value: 'float',
-  add: 'A + B',
-  subtract: 'A − B',
-  product: 'A × B',
-  divide: 'A ÷ B',
-  sin: 'sin(A)',
-  cos: 'cos(A)',
-  abs: '|A|',
-  min: 'min(A, B)',
-  max: 'max(A, B)',
-  fract: 'fract(A)',
-}
-
-const spatialKinds = new Set<Kind>([
-  'uv',
-  'marble',
-  'wave',
-  'checker',
-  'noise',
-  'perlin',
-  'simplex',
-  'ridged',
-  'voronoi',
-  'crackle',
-  'white',
-])
 
 export interface NodeEvalInfo {
   spatial: boolean
@@ -44,25 +13,49 @@ export interface NodeEvalInfo {
   readoutType: ScalarType | null
 }
 
+export interface PortReadout {
+  type: MathType
+  lanes: number[]
+}
+
 export interface ReadoutItem {
-  id: string
-  type: ScalarType
+  key: string
+  nodeId: string
+  output: string | undefined
+  type: MathType
+  offset: number
+  words: number
+  forNodeReadout: boolean
 }
 
 export interface GraphReadoutPlan {
   nodes: Map<string, NodeEvalInfo>
+  spatialNodes: Set<string>
+  readoutNodeIds: Set<string>
   items: ReadoutItem[]
+  totalWords: number
   hasAnimatedReadout: boolean
+}
+
+export function readoutPortKey(nodeId: string, output?: string): string {
+  return output === undefined ? nodeId : `${nodeId}:${output}`
 }
 
 export function formatScalarReadout(value: number): string {
   if (!Number.isFinite(value)) return '—'
   const size = Math.abs(value)
-  if (size >= 1e6 || (size > 0 && size < 0.001)) return value.toExponential(2)
-  return String(Number(value.toFixed(3)))
+  if (size >= 1e6) return value.toExponential(2)
+  const normalized = size < 0.005 ? 0 : value
+  return normalized.toFixed(2)
 }
 
-/** 分析每个节点的空间依赖、时间依赖以及是否需要标量数值读数。 */
+export function formatTypedScalar(value: number, type: ScalarType): string {
+  if (type === 'bool') return String(value !== 0)
+  if (type === 'int' || type === 'uint') return String(Math.trunc(value))
+  return formatScalarReadout(value)
+}
+
+/** 分析每个节点的空间依赖、时间依赖，以及标量读数与已连接属性实时读数计划。 */
 export function planGraphReadouts(graph: Graph, index: GraphIndex): GraphReadoutPlan {
   const infoMap = new Map<string, NodeEvalInfo>()
   const active = new Set<string>()
@@ -82,45 +75,119 @@ export function planGraphReadouts(graph: Graph, index: GraphIndex): GraphReadout
     }
     active.delete(id)
 
-    const spatial =
-      spatialKinds.has(node.kind) ||
-      deps.some(d => d.spatial) ||
-      (node.kind === 'ramp' && !inputs?.has('factor'))
-    const animated = node.kind === 'time' || deps.some(d => d.animated)
+    const def = definitionOf(node.kind)
+    const connectedInputs = new Set(inputs?.keys() ?? [])
+    const localSpatial = typeof def.spatial === 'function' ? def.spatial(connectedInputs) : Boolean(def.spatial)
+    const spatial = localSpatial || deps.some(d => d.spatial)
+    const animated = Boolean(def.animated) || deps.some(d => d.animated)
 
-    const output = definitionOf(node.kind).output
+    const output = nodeSignature(node).output
     const scalarOutput =
       output === 'scalar' || output === 'int' || output === 'uint' || output === 'bool' ? output : null
-    const isScalarMath = node.kind.startsWith('wgsl.') && scalarOutput !== null
-    const readoutType = !spatial && scalarOutput && (formulas[node.kind] || isScalarMath) ? scalarOutput : null
+    const readoutType = !spatial && scalarOutput && def.readout ? scalarOutput : null
 
     const info: NodeEvalInfo = { spatial, animated, readoutType }
     infoMap.set(id, info)
     return info
   }
 
-  const items: ReadoutItem[] = []
+  const spatialNodes = new Set<string>()
+  const readoutNodeIds = new Set<string>()
+  const itemMap = new Map<string, ReadoutItem>()
   let hasAnimatedReadout = false
+
   for (const node of graph.nodes) {
     const info = evaluate(node.id)
+    if (info.spatial) spatialNodes.add(node.id)
     if (info.readoutType) {
-      items.push({ id: node.id, type: info.readoutType })
+      readoutNodeIds.add(node.id)
+      const key = readoutPortKey(node.id)
+      itemMap.set(key, {
+        key,
+        nodeId: node.id,
+        output: undefined,
+        type: info.readoutType,
+        offset: 0,
+        words: 1,
+        forNodeReadout: true,
+      })
       if (info.animated) hasAnimatedReadout = true
     }
   }
-  return { nodes: infoMap, items, hasAnimatedReadout }
+
+  // 为所有连接到非空间上游的参数端口收集实时值（按上游输出端口去重）。
+  for (const node of graph.nodes) {
+    const incoming = index.incoming.get(node.id)
+    if (!incoming || incoming.size === 0) continue
+    for (const param of paramsOf(node)) {
+      const edge = incoming.get(param.key)
+      if (!edge) continue
+      const sourceInfo = evaluate(edge.from)
+      if (sourceInfo.spatial) continue
+      const sourceType = outputTypeOf(index.nodes.get(edge.from), edge.output)
+      if (!sourceType) continue
+      const key = readoutPortKey(edge.from, edge.output)
+      if (!itemMap.has(key)) {
+        itemMap.set(key, {
+          key,
+          nodeId: edge.from,
+          output: edge.output,
+          type: sourceType,
+          offset: 0,
+          words: laneCount(sourceType),
+          forNodeReadout: false,
+        })
+      }
+      if (sourceInfo.animated) hasAnimatedReadout = true
+    }
+  }
+
+  const items = [...itemMap.values()]
+  let totalWords = 0
+  for (const item of items) {
+    item.offset = totalWords
+    totalWords += item.words
+  }
+
+  return { nodes: infoMap, spatialNodes, readoutNodeIds, items, totalWords, hasAnimatedReadout }
 }
 
-function encodeScalar(lane: GPULane, type: ScalarType): Node {
+const matColumn = element as unknown as (matrix: Node, index: Node) => Node
+
+function encodeScalar(value: Node, type: ScalarType): Node {
   switch (type) {
     case 'scalar':
-      return floatBitsToUint(float(lane))
+      return floatBitsToUint(float(value as Node<'float'>))
     case 'int':
-      return bitcast(lane, 'uint')
+      return bitcast(value, 'uint')
     case 'uint':
-      return lane
+      return value
     case 'bool':
-      return select(lane as Node<'bool'>, uint(1), uint(0))
+      return select(value as Node<'bool'>, uint(1), uint(0))
+  }
+}
+
+function encodeValue(out: StorageBufferNode<'uint'>, offset: number, value: Node, type: MathType): void {
+  const mSize = matrixSize(type)
+  if (mSize) {
+    const m = new VarNode(value, null, true)
+    for (let c = 0; c < mSize; c++) {
+      const col = new VarNode(matColumn(m, uint(c)), null, true)
+      for (let r = 0; r < mSize; r++) {
+        out.element(offset + c * mSize + r).assign(encodeScalar(split(col, components[r]!), 'scalar'))
+      }
+    }
+    return
+  }
+  const family = laneType(type)
+  const count = laneCount(type)
+  if (count === 1) {
+    out.element(offset).assign(encodeScalar(value, family))
+    return
+  }
+  const v = new VarNode(value, null, true)
+  for (let k = 0; k < count; k++) {
+    out.element(offset + k).assign(encodeScalar(split(v, components[k]!), family))
   }
 }
 
@@ -137,11 +204,12 @@ interface ReadbackSlot {
 }
 
 /**
- * 节点标量读数内核。
- * 将所有无空间依赖的标量节点合并为单次 compute 调用，通过双缓冲 ReadbackBuffer 异步回传。
+ * 节点数值读数内核。
+ * 将所有无空间依赖的标量输出及已连接属性的上游端口合并为单次 compute 调用，通过双缓冲 ReadbackBuffer 异步回传。
  */
 export class ReadoutKernel {
   readonly values: Ref<Record<string, string>> = ref({})
+  readonly portValues: Ref<Record<string, PortReadout>> = ref({})
   needsCatchup = false
 
   private readonly ctx: GPUContext
@@ -174,18 +242,26 @@ export class ReadoutKernel {
     slot.capacity = nextCap
   }
 
-  private ensureKernel(index: GraphIndex, items: ReadoutItem[]): void {
-    const key = JSON.stringify(items.map(item => [item.id, item.type, subgraphKey(index, item.id)]))
+  private ensureKernel(index: GraphIndex, items: ReadoutItem[], totalWords: number): void {
+    const key = JSON.stringify(items.map(item => [item.key, item.type, subgraphKey(index, item.nodeId)]))
     if (key === this.kernelKey && this.computeNode && this.storageNode) return
 
     this.releaseKernel()
     const uniforms = new Set<string>()
-    const out = instancedArray(items.length, 'uint')
+    const out = instancedArray(totalWords, 'uint')
     const compute = Fn(() => {
-      items.forEach((item, i) => {
-        const lane = buildLanes(index, item.id, this.store, float(0.5), float(0.5), this.store.seconds, uniforms)[0]!
-        out.element(i).assign(encodeScalar(lane, item.type))
-      })
+      for (const item of items) {
+        const value = buildExpression(
+          index,
+          item.nodeId,
+          this.store,
+          vec2(0.5, 0.5),
+          this.store.seconds,
+          uniforms,
+          item.output,
+        )
+        encodeValue(out, item.offset, value, item.type)
+      }
     })().compute(1)
 
     this.kernelKey = key
@@ -194,10 +270,11 @@ export class ReadoutKernel {
     this.usedUniforms = uniforms
   }
 
-  dispatch(index: GraphIndex, items: ReadoutItem[]): void {
-    if (items.length === 0) {
+  dispatch(index: GraphIndex, items: ReadoutItem[], totalWords: number): void {
+    if (items.length === 0 || totalWords === 0) {
       this.needsCatchup = false
       if (Object.keys(this.values.value).length > 0) this.values.value = {}
+      if (Object.keys(this.portValues.value).length > 0) this.portValues.value = {}
       return
     }
     const renderer = this.ctx.renderer
@@ -210,12 +287,13 @@ export class ReadoutKernel {
     }
 
     this.needsCatchup = false
-    const byteLength = items.length * 4
+    const byteLength = totalWords * 4
     this.ensureSlotCapacity(slot, byteLength)
-    this.ensureKernel(index, items)
+    this.ensureKernel(index, items, totalWords)
     if (!this.computeNode || !this.storageNode) return
 
     const snapshot = items.slice()
+    const snapshotWords = totalWords
     const seq = ++this.nextSeq
     const epoch = this.ctx.epoch
     const bufferRef = slot.buffer
@@ -233,19 +311,28 @@ export class ReadoutKernel {
       .then(() => {
         if (this.ctx.epoch !== epoch || seq <= this.appliedSeq || !bufferRef.buffer) return
         this.appliedSeq = seq
-        const count = snapshot.length
-        const f32 = new Float32Array(bufferRef.buffer, 0, count)
-        const i32 = new Int32Array(bufferRef.buffer, 0, count)
-        const u32 = new Uint32Array(bufferRef.buffer, 0, count)
+        const f32 = new Float32Array(bufferRef.buffer, 0, snapshotWords)
+        const i32 = new Int32Array(bufferRef.buffer, 0, snapshotWords)
+        const u32 = new Uint32Array(bufferRef.buffer, 0, snapshotWords)
         const nextValues: Record<string, string> = {}
-        for (let i = 0; i < count; i++) {
-          const item = snapshot[i]!
-          if (item.type === 'bool') nextValues[item.id] = String(u32[i] !== 0)
-          else if (item.type === 'int') nextValues[item.id] = String(i32[i])
-          else if (item.type === 'uint') nextValues[item.id] = String(u32[i])
-          else nextValues[item.id] = formatScalarReadout(f32[i]!)
+        const nextPortValues: Record<string, PortReadout> = {}
+        for (const item of snapshot) {
+          const family = laneType(item.type)
+          const lanes = new Array<number>(item.words)
+          for (let k = 0; k < item.words; k++) {
+            const pos = item.offset + k
+            if (family === 'bool') lanes[k] = u32[pos] !== 0 ? 1 : 0
+            else if (family === 'int') lanes[k] = i32[pos]!
+            else if (family === 'uint') lanes[k] = u32[pos]!
+            else lanes[k] = f32[pos]!
+          }
+          nextPortValues[item.key] = { type: item.type, lanes }
+          if (item.forNodeReadout) {
+            nextValues[item.nodeId] = formatTypedScalar(lanes[0]!, family)
+          }
         }
         this.values.value = nextValues
+        this.portValues.value = nextPortValues
       })
       .catch(() => {
         /* 设备重置期间的挂起回读安全丢弃 */

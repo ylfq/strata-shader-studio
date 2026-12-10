@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { mathGroups, mathItems, matchesMath, type MathItem } from '../editor/mathLibrary'
-import { definitionOf, outputPorts, overloadKinds, type Kind } from '../graph'
-import { mathByKind } from '../math/registry'
+import { definitionOf, overloadSignatures, signatureOf, type Kind } from '../graph'
 import { portTypes } from '../editor/portTypes'
 import Icon from './Icon.vue'
 
-const emit = defineEmits<{ add: [kind: Kind] }>()
+const emit = defineEmits<{ add: [kind: Kind, signature?: string] }>()
 const dialog = ref<HTMLDialogElement>(),
   search = ref<HTMLInputElement>(),
   list = ref<HTMLElement>()
 const queryText = ref('')
 const group = ref('')
 const family = ref('')
-const choice = ref<Kind>()
+const choice = ref<string>()
 // 同名签名合并为一项。先按具体签名过滤，确保类型搜索也能选中对应重载。
 const families = computed(() => {
   const map = new Map<string, MathItem[]>()
@@ -34,7 +33,10 @@ const families = computed(() => {
   return [...map].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
 })
 const variants = computed(() => families.value.find(([k]) => k === family.value)?.[1] ?? [])
-const selected = computed(() => variants.value.find(v => v.kind === choice.value))
+const selected = computed(() => variants.value.find(v => v.key === choice.value))
+const selectedSig = computed(() =>
+  selected.value ? signatureOf(selected.value.kind, selected.value.signatureId) : undefined,
+)
 watch(
   families,
   rows => {
@@ -46,7 +48,7 @@ watch(
 watch(
   variants,
   rows => {
-    if (!rows.some(x => x.kind === choice.value)) choice.value = rows[0]?.kind
+    if (!rows.some(x => x.key === choice.value)) choice.value = rows[0]?.key
   },
   { immediate: true },
 )
@@ -62,7 +64,7 @@ async function open(query = '', preferred = '', category = ''): Promise<void> {
 }
 function add(): void {
   if (!selected.value) return
-  emit('add', selected.value.kind)
+  emit('add', selected.value.kind, selected.value.signatureId)
   dialog.value?.close()
 }
 defineExpose({ open })
@@ -114,22 +116,24 @@ defineExpose({ open })
         <span class="eyebrow">{{ selected.group }}</span>
         <h3>{{ selected.name }}</h3>
         <strong>{{ selected.label }}</strong>
-        <p v-if="mathByKind[selected.kind]?.description">{{ mathByKind[selected.kind]?.description }}</p>
+        <p v-if="definitionOf(selected.kind).description">{{ definitionOf(selected.kind).description }}</p>
         <label class="math-overload">
           参数签名
           <select v-model="choice" aria-label="参数签名">
-            <option v-for="v in variants" :key="v.kind" :value="v.kind">{{ v.signature }}</option>
+            <option v-for="v in variants" :key="v.key" :value="v.key">{{ v.signature }}</option>
           </select>
         </label>
-        <p v-if="overloadKinds(selected.kind).length > 1">所选签名用作默认值。连线后，节点会自动推断输入和输出类型。</p>
-        <div class="io-list">
-          <div v-for="s in definitionOf(selected.kind).inputs" :key="s.key">
+        <p v-if="overloadSignatures(selected.kind, selected.signatureId).length > 1">
+          所选签名用作默认值。连线后，节点会自动推断输入和输出类型。
+        </p>
+        <div v-if="selectedSig" class="io-list">
+          <div v-for="s in selectedSig.inputs" :key="s.key">
             <i :style="{ background: portTypes[s.type].color }" />
             <span>{{ s.label }}</span>
             <code>{{ portTypes[s.type].shader }}</code>
           </div>
           <div
-            v-for="(port, index) in outputPorts(selected.kind)"
+            v-for="(port, index) in selectedSig.outputs"
             :key="port.key ?? 'out'"
             :class="{ 'io-result': index === 0 }"
           >

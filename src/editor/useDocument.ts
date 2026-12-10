@@ -12,7 +12,7 @@ function loadDocument(): DocumentState {
   } catch {
     // 禁用本地存储、缓存损坏或版本不兼容时，仍可从默认材质开始编辑。
   }
-  return { name: '琥珀流纹', preset: 'amber', graph: defaultGraph() }
+  return { name: '琥珀单纯形', preset: 'amber', graph: defaultGraph() }
 }
 
 /** 文档是保存和撤销的唯一数据源。连续拖动或滑动期间只记录第一次修改前的快照。 */
