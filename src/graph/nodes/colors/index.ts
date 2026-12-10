@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../types'
+import type { NodeDefinition } from '../../GraphTypes'
 import { mixNode } from './mix'
 import { multiplyNode } from './multiply'
 import { rampNode } from './ramp'

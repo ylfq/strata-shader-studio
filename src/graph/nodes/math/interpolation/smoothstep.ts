@@ -1,13 +1,17 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, scalarMathGroup, threeFloats, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const smoothstepNode: NodeDefinition = defineMathNode({
+export const smoothstepNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.smoothstep',
   label: '平滑阶跃',
   name: 'smoothstep',
   group: scalarMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: threeFloats(0, 1, 0.5, ['下边界', '上边界', '输入']), output: 'scalar', wgsl: 'smoothstep(a, b, c)' },
-  ]),
+  types: ['<N extends GenDim>(a: f32 | gen<N, f32>, b: f32 | gen<N, f32>, c: f32 | gen<N, f32>): gen<N, f32>'],
+  params: {
+    a: { label: '下边界', default: 0 },
+    b: { label: '上边界', default: 1 },
+    c: { label: '输入', default: 0.5 },
+  },
+  wgsl: 'smoothstep(a, b, c)',
 })

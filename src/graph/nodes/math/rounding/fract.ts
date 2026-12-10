@@ -1,7 +1,8 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, shortcutMathColor, shortcutMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { shortcutMathColor, shortcutMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const fractNode: NodeDefinition = defineMathNode({
+export const fractNode: NodeDefinition = defineTypedMathNode({
   kind: 'fract',
   label: '小数部分',
   en: 'Fraction',
@@ -12,5 +13,7 @@ export const fractNode: NodeDefinition = defineMathNode({
   formula: 'fract(A)',
   description: '输出 A − floor(A)，结果在 0 到 1 之间，不含 1。',
   quickSearch: false,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 0.25)], output: 'scalar', wgsl: 'fract(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 0.25 } },
+  wgsl: 'fract(a)',
 })

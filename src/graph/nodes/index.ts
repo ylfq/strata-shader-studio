@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../types'
+import type { NodeDefinition } from '../GraphTypes'
 import { colorNodes } from './colors'
 import { componentNodes } from './components'
 import { inputNodes } from './inputs'

@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * WebGPU 环境不满足时的引导页面。
+ * 区分「非安全上下文（非 localhost / HTTPS）」与「浏览器或显卡驱动不支持 WebGPU」两种场景给出排障指引。
+ */
+
 const baseUrl = import.meta.env.BASE_URL
 const insecure = !window.isSecureContext
 const currentOrigin = window.location.origin
@@ -7,7 +12,7 @@ const localhostUrl = (() => {
   return `http://localhost${port}${window.location.pathname}${window.location.search}`
 })()
 
-const browsers = [
+const browsers: readonly [string, string][] = [
   ['Chrome / Edge', '113 及以上（桌面端与 Android）'],
   ['Safari', '18 及以上（macOS / iOS / iPadOS）'],
   ['Firefox', '141 及以上（Windows，其他平台按版本逐步开放）'],
@@ -77,7 +82,6 @@ const browsers = [
     radial-gradient(circle at 50% 0%, #203128 0%, transparent 55%),
     var(--canvas);
 }
-
 .unsupported-card {
   width: min(560px, 100%);
   padding: 30px 32px;
@@ -86,7 +90,6 @@ const browsers = [
   border: 1px solid var(--border);
   box-shadow: 0 24px 64px #0008;
 }
-
 .unsupported-brand {
   display: flex;
   align-items: center;
@@ -95,11 +98,9 @@ const browsers = [
   margin-bottom: 22px;
   border-bottom: 1px solid var(--border);
 }
-
 .unsupported-brand img {
   border-radius: 9px;
 }
-
 h1 {
   margin-top: 8px;
   font-size: 21px;
@@ -107,14 +108,12 @@ h1 {
   font-weight: 660;
   color: #f2f5f3;
 }
-
 .lead {
   margin-top: 12px;
   font-size: 13px;
   line-height: 1.7;
   color: var(--muted);
 }
-
 code {
   font: 12px var(--mono);
   padding: 1px 5px;
@@ -123,7 +122,6 @@ code {
   border: 1px solid #343a38;
   color: #d3e5da;
 }
-
 .hint-box {
   margin-top: 20px;
   padding: 16px 18px;
@@ -131,14 +129,12 @@ code {
   background: #151819;
   border: 1px solid #2e3433;
 }
-
 .hint-box > strong {
   display: block;
   font-size: 12px;
   color: #dfe6e1;
   margin-bottom: 10px;
 }
-
 ul {
   margin: 0;
   padding-left: 18px;
@@ -148,7 +144,6 @@ ul {
   line-height: 1.6;
   color: #b7c1bc;
 }
-
 a {
   color: var(--mint);
   font-family: var(--mono);
@@ -156,17 +151,14 @@ a {
   text-decoration: none;
   border-bottom: 1px dashed #a5ebc366;
 }
-
 a:hover {
   border-bottom-style: solid;
 }
-
 .browser-list {
   margin: 0;
   display: grid;
   gap: 7px;
 }
-
 .browser-row {
   display: flex;
   justify-content: space-between;
@@ -175,22 +167,18 @@ a:hover {
   padding: 6px 0;
   border-bottom: 1px solid #252a29;
 }
-
 .browser-row:last-child {
   border-bottom: 0;
 }
-
 dt {
   font-family: var(--mono);
   color: #e4ebe6;
 }
-
 dd {
   margin: 0;
   color: #9da8a2;
   text-align: right;
 }
-
 .sub-note {
   margin-top: 12px;
   font-size: 11.5px;

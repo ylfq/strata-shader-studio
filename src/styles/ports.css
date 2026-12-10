@@ -1,4 +1,6 @@
-/* 端口提示挂载在文档根部，与画布图例共用全局样式 */
+/* ============================================================================
+ * 端口类型全局悬停提示浮层与画布标题类型图例
+ * ============================================================================ */
 .graph-port-tip {
   position: fixed;
   z-index: 70;
@@ -34,6 +36,7 @@
   border-radius: 3px;
   padding: 2px 4px;
 }
+/* 画布标题栏中的端口类型图例 */
 .canvas-heading-line {
   display: flex;
   align-items: baseline;
@@ -66,7 +69,8 @@
   .canvas-heading .eyebrow {
     display: none;
   }
-  .canvas-heading-line {
+  /* 画布标题栏中的端口类型图例 */
+.canvas-heading-line {
     align-items: flex-start;
     flex-direction: column;
     gap: 5px;

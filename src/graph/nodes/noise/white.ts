@@ -1,5 +1,7 @@
-import type { NodeDefinition } from '../../types'
-import { defineNoiseNode, seedParam, white2Helper, white3Helper } from './helpers'
+import type { NodeDefinition } from '../../GraphTypes'
+import { defineNoiseNode, seedParam } from './NoiseNodeFactory'
+import { white2Helper } from './NoiseWgsl2D'
+import { white3Helper } from './NoiseWgsl3D'
 
 export const whiteNoiseNode: NodeDefinition = defineNoiseNode({
   kind: 'whiteNoise',

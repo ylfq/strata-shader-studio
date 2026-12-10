@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { addNode } from './add'
 import { subtractNode } from './subtract'
 import { productNode } from './product'

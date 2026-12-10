@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../types'
+import type { NodeDefinition } from '../../GraphTypes'
 import { arithmeticNodes } from './arithmetic'
 import { bitwiseNodes } from './bitwise'
 import { conversionNodes } from './conversion'

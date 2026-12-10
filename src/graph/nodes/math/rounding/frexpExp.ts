@@ -1,10 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const frexpExpNode: NodeDefinition = defineMathNode({
+export const frexpExpNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.frexpExp',
   label: '浮点指数',
   name: 'frexp · exp',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 6)], output: 'int', wgsl: 'frexp(a).exp' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, i32>'],
+  params: { a: { default: 6 } },
+  wgsl: 'frexp(a).exp',
 })

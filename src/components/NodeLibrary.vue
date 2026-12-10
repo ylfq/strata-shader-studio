@@ -1,21 +1,26 @@
 <script setup lang="ts">
+/**
+ * 左侧节点库侧边栏组件。
+ * 按分类折叠展示常用程序化节点，支持实时关键字过滤、WGSL 运算库快速检索、点击添加及拖入画布投放。
+ */
+
 import { computed, nextTick, ref } from 'vue'
 import { definitionOf, nodeEn, nodeKinds, nodeLabel, type Kind } from '../graph'
-import { endNodeDrag, startNodeDrag } from '../editor/dragNode'
-import { componentGroup, mathItems, matchesMath, type MathItem } from '../editor/mathLibrary'
+import { componentGroup, mathItems, matchesMath, type MathItem } from '../editor/MathLibraryCatalog'
+import { endNodeDrag, startNodeDrag } from '../editor/NodeDragTransfer'
 import Icon from './Icon.vue'
 import MathLibrary from './MathLibrary.vue'
 
 defineEmits<{ add: [kind: Kind, signature?: string]; help: [] }>()
+
 const searchBox = ref<HTMLInputElement>()
 const mathLibrary = ref<InstanceType<typeof MathLibrary>>()
 const query = ref('')
 const collapsed = ref<string[]>([])
 
 interface LibraryEntry {
-  key: string
+  key: Kind
   kind: Kind
-  signature?: string
 }
 
 interface LibraryGroup {
@@ -24,93 +29,75 @@ interface LibraryGroup {
   items: LibraryEntry[]
 }
 
-const entry = (kind: Kind, signature?: string): LibraryEntry => ({
-  key: signature ? `${kind}:${signature}` : kind,
-  kind,
-  ...(signature ? { signature } : {}),
-})
+const entry = (kind: Kind): LibraryEntry => ({ key: kind, kind })
 
 const libraryGroups: LibraryGroup[] = [
-  { name: '输入', en: 'INPUT', items: ['uv', 'value', 'time'].map((k) => entry(k)) },
-  { name: '变换', en: 'TRANSFORM', items: ['transformMatrix', 'transform'].map((k) => entry(k)) },
+  { name: '输入', en: 'INPUT', items: ['uv', 'value', 'time'].map(entry) },
+  { name: '变换', en: 'TRANSFORM', items: ['transformMatrix', 'transform'].map(entry) },
   {
     name: componentGroup,
     en: 'COMPONENTS',
-    items: [entry('combine'), entry('combineMatrix'), entry('split'), entry('splitMatrix')],
+    items: ['combine', 'combineMatrix', 'split', 'splitMatrix'].map(entry),
   },
   {
     name: '基础运算',
     en: 'MATH',
-    items: ['add', 'subtract', 'product', 'divide', 'min', 'max', 'sin', 'cos', 'abs', 'fract'].map((k) => entry(k)),
+    items: ['add', 'subtract', 'product', 'divide', 'min', 'max', 'sin', 'cos', 'abs', 'fract'].map(entry),
   },
   {
     name: '噪声',
     en: 'NOISE',
-    items: ['whiteNoise', 'valueNoise', 'perlinNoise', 'simplexNoise', 'voronoiNoise'].map((k) => entry(k)),
+    items: ['whiteNoise', 'valueNoise', 'perlinNoise', 'simplexNoise', 'voronoiNoise'].map(entry),
   },
-  { name: '颜色处理', en: 'COLOR', items: ['ramp', 'mix', 'multiply'].map((k) => entry(k)) },
+  { name: '颜色处理', en: 'COLOR', items: ['ramp', 'mix', 'multiply'].map(entry) },
   { name: '输出', en: 'OUTPUT', items: [entry('output')] },
 ]
 
-const componentItems = mathItems.filter((item) => item.component)
-const familyCount = new Set(mathItems.map((item) => item.name)).size
+const componentItems = mathItems.filter(item => item.component)
 const term = computed(() => query.value.trim().toLowerCase())
 
-// 快捷结果按运算名去重。完整签名仍可在弹出的运算库中选择。
-const matches = computed(() => {
-  const byName = new Map<string, MathItem>()
-  if (term.value) {
-    for (const item of mathItems) {
-      if (!item.quickSearch || byName.has(item.name)) continue
-      if (matchesMath(item, term.value)) byName.set(item.name, item)
-    }
-  }
-  return [...byName.values()]
-})
+const matches = computed(() =>
+  term.value ? mathItems.filter(item => item.quickSearch && matchesMath(item, term.value)) : [],
+)
+
 const quickResults = computed(() => {
   const exact = (item: MathItem) => Number(item.name.toLowerCase() === term.value)
   return [...matches.value].sort((a, b) => exact(b) - exact(a)).slice(0, 4)
 })
 
 function searchComponents(q: string): LibraryEntry[] {
-  const seenOverloadable = new Set<Kind>()
-  const result: LibraryEntry[] = []
-  for (const item of componentItems) {
-    if (!matchesMath(item, q)) continue
-    if (definitionOf(item.kind).overloadable) {
-      if (seenOverloadable.has(item.kind)) continue
-      seenOverloadable.add(item.kind)
-    }
-    result.push(entry(item.kind, item.signatureId))
-  }
-  return result
+  return componentItems.filter(item => matchesMath(item, q)).map(item => entry(item.kind))
 }
 
 const groups = computed(() =>
   libraryGroups
-    .map((group) => {
+    .map(group => {
       const items =
         group.en === 'COMPONENTS' && term.value
           ? searchComponents(term.value)
-          : group.items.filter((item) => {
+          : group.items.filter(item => {
               const label = nodeLabel(item)
               const en = nodeEn(item)
-              return [label, en, item.kind, item.signature ?? ''].join(' ').toLowerCase().includes(term.value)
+              return [label, en, item.kind].join(' ').toLowerCase().includes(term.value)
             })
-      let count = items.length
-      if (group.en === 'MATH') count = query.value ? matches.value.length || items.length : familyCount
-      if (group.en === 'COMPONENTS' && !query.value) count = componentItems.length
+      const count =
+        group.en === 'MATH'
+          ? query.value
+            ? matches.value.length || items.length
+            : mathItems.length
+          : items.length
       return { ...group, items, count }
     })
-    .filter((group) => group.count > 0),
+    .filter(group => group.count > 0),
 )
 
 function toggleGroup(key: string): void {
   collapsed.value = collapsed.value.includes(key)
-    ? collapsed.value.filter((k) => k !== key)
+    ? collapsed.value.filter(k => k !== key)
     : [...collapsed.value, key]
 }
 
+/** 聚焦并全选节点搜索框（供 `/`、`A` 快捷键与画布双击空白触发）。 */
 async function focusSearch(): Promise<void> {
   await nextTick()
   searchBox.value?.focus()
@@ -121,6 +108,7 @@ function clearSearch(): void {
   query.value = ''
   searchBox.value?.blur()
 }
+
 defineExpose({ focusSearch })
 </script>
 
@@ -130,9 +118,7 @@ defineExpose({ focusSearch })
       <div class="eyebrow">NODE LIBRARY</div>
       <div class="heading-line">
         <h2>节点库</h2>
-        <span class="count-tag" :title="`共 ${nodeKinds.length} 个节点类型（含 ${mathItems.length} 个运算签名）`">{{
-          nodeKinds.length
-        }}</span>
+        <span class="count-tag" :title="`共 ${nodeKinds.length} 个聚合节点类型`">{{ nodeKinds.length }}</span>
       </div>
     </div>
     <label class="search-field">
@@ -170,14 +156,6 @@ defineExpose({ focusSearch })
         </button>
         <div v-if="query || !collapsed.includes(group.en)" class="group-items">
           <button
-            v-if="group.en === 'COMPONENTS' && !query"
-            class="browse-components"
-            @click="mathLibrary?.open('', 'Combine', componentGroup)"
-          >
-            选择组合与拆分类型
-            <span aria-hidden="true">›</span>
-          </button>
-          <button
             v-if="group.en === 'MATH' && (!query || matches.length)"
             class="browse-math"
             @click="mathLibrary?.open(query)"
@@ -188,13 +166,13 @@ defineExpose({ focusSearch })
           </button>
           <button
             v-for="result in group.en === 'MATH' ? quickResults : []"
-            :key="result.name"
+            :key="result.key"
             class="math-result"
             draggable="true"
-            :title="'点击选择签名，或拖入画布添加 ' + result.label"
-            @dragstart="startNodeDrag($event, result.kind, result.signatureId)"
+            :title="`${result.label} · ${result.signature}（点击或拖入画布添加）`"
+            @dragstart="startNodeDrag($event, result.kind)"
             @dragend="endNodeDrag"
-            @click="mathLibrary?.open(query, result.name)"
+            @click="$emit('add', result.kind)"
           >
             {{ result.name }}
           </button>
@@ -204,9 +182,9 @@ defineExpose({ focusSearch })
             class="library-item"
             draggable="true"
             :title="'点击或拖入画布添加' + nodeLabel(item)"
-            @dragstart="startNodeDrag($event, item.kind, item.signature)"
+            @dragstart="startNodeDrag($event, item.kind)"
             @dragend="endNodeDrag"
-            @click="$emit('add', item.kind, item.signature)"
+            @click="$emit('add', item.kind)"
           >
             <span :style="{ '--node-color': definitionOf(item.kind).color }" class="kind-icon">
               <Icon :name="definitionOf(item.kind).icon ?? item.kind" :size="15" />
@@ -224,5 +202,5 @@ defineExpose({ focusSearch })
       <kbd>?</kbd>
     </button>
   </aside>
-  <MathLibrary ref="mathLibrary" @add="(kind, sig) => $emit('add', kind, sig)" />
+  <MathLibrary ref="mathLibrary" @add="kind => $emit('add', kind)" />
 </template>

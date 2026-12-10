@@ -1,13 +1,17 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, scalarMathGroup, threeFloats, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const fmaNode: NodeDefinition = defineMathNode({
+export const fmaNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.fma',
   label: '乘加',
   name: 'fma',
   group: scalarMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: threeFloats(0.5, 2, 0.25, ['乘数 A', '乘数 B', '加数']), output: 'scalar', wgsl: 'fma(a, b, c)' },
-  ]),
+  types: ['<N extends GenDim>(a: f32 | gen<N, f32>, b: f32 | gen<N, f32>, c: f32 | gen<N, f32>): gen<N, f32>'],
+  params: {
+    a: { label: '乘数 A', default: 0.5 },
+    b: { label: '乘数 B', default: 2 },
+    c: { label: '加数', default: 0.25 },
+  },
+  wgsl: 'fma(a, b, c)',
 })

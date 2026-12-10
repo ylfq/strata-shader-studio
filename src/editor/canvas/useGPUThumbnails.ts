@@ -1,3 +1,9 @@
+/**
+ * 画布节点缩略图 WebGPU 表面绑定组合式函数。
+ * 将开启预览的节点 `<canvas>` 注册到全局 `GPUService`，按视口边界实时裁剪不可见缩略图，
+ * 并在缩放稳定 150ms 或设备像素比变化后自适应更新物理像素边长。
+ */
+
 import {
   inject,
   onBeforeUnmount,
@@ -10,18 +16,15 @@ import {
 } from 'vue'
 import type { GNode, Graph } from '../../graph'
 import { gpuServiceKey } from '../../gpu'
-import type { Point } from '../wirePath'
-import { previewSize } from './layout'
+import type { Point } from '../WirePath'
+import { previewSize } from './CanvasLayout'
 
 function computePixelSize(zoom: number): number {
   const dpr = window.devicePixelRatio || 1
   return Math.max(64, Math.min(320, Math.round(previewSize * zoom * dpr)))
 }
 
-/**
- * 将画布中开启预览的节点注册为共享 WebGPU 渲染器的 CanvasTarget。
- * 根据视口裁剪不可见缩略图，并在滚轮缩放停止 150ms 后更新物理像素边长。
- */
+/** 管理画布内所有节点缩略图画布的挂载、视口裁剪与读数透传。 */
 export function useGPUThumbnails(
   props: Readonly<{ graph: Graph }>,
   nodesById: ComputedRef<Map<string, GNode>>,
@@ -61,6 +64,7 @@ export function useGPUThumbnails(
     }
   }
 
+  /** Vue 模板 ref 回调：挂载或卸载节点缩略图 `<canvas>`。 */
   function bindCanvas(id: string, el: Element | ComponentPublicInstance | null): void {
     if (el instanceof HTMLCanvasElement) {
       const prev = canvases.get(id)
@@ -106,7 +110,7 @@ export function useGPUThumbnails(
   watch(
     [() => viewport.offset.value, () => viewport.bounds.value, () => props.graph.nodes],
     () => {
-      // 清理已从图中移除但尚未触发卸载回调的画布
+      // 清理已从图中移除但尚未触发卸载回调的残留画布引用
       for (const [id, canvas] of canvases) {
         if (!nodesById.value.has(id)) {
           canvases.delete(id)

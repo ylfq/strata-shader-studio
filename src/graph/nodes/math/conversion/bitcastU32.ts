@@ -1,10 +1,8 @@
-import { arg } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-const numeric = ['scalar', 'int', 'uint'] as const
-
-export const bitcastU32Node: NodeDefinition = defineMathNode({
+export const bitcastU32Node: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.bitcastU32',
   label: '位重解释 · u32',
   en: 'bitcast<u32>',
@@ -13,13 +11,7 @@ export const bitcastU32Node: NodeDefinition = defineMathNode({
   libraryName: 'bitcast<u32>',
   libraryGroup: '构造与转换',
   search: ['构造与转换', '位重解释', 'bitcast', 'u32'],
-  signatures: vectorizeSignatures(
-    numeric
-      .filter(from => from !== 'uint')
-      .map(from => ({
-        inputs: [arg('a', from, from === 'scalar' ? 1 : 1065353216)],
-        output: 'uint' as const,
-        wgsl: ({ outWgsl }) => `bitcast<${outWgsl}>(a)`,
-      })),
-  ),
+  types: ['<N extends GenDim, T extends f32 | i32>(a: gen<N, T>): gen<N, u32>'],
+  params: { a: { f32: 1, i32: 1065353216 } },
+  wgsl: ({ outWgsl }) => `bitcast<${outWgsl}>(a)`,
 })

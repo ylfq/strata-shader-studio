@@ -1,5 +1,7 @@
-import type { NodeDefinition } from '../../types'
-import { defineNoiseNode, perlin2Helper, perlin3Helper, seedParam } from './helpers'
+import type { NodeDefinition } from '../../GraphTypes'
+import { defineNoiseNode, seedParam } from './NoiseNodeFactory'
+import { perlin2Helper } from './NoiseWgsl2D'
+import { perlin3Helper } from './NoiseWgsl3D'
 
 export const perlinNoiseNode: NodeDefinition = defineNoiseNode({
   kind: 'perlinNoise',

@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { expNode } from './exp'
 import { exp2Node } from './exp2'
 import { logNode } from './log'

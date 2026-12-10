@@ -1,13 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const signNode: NodeDefinition = defineMathNode({
+export const signNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.sign',
   label: '符号',
   name: 'sign',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', -0.5)], output: 'scalar', wgsl: 'sign(a)' },
-    ...intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: 'sign(a)' }), ['int']),
-  ]),
+  types: ['<N extends GenDim, T extends Signed>(a: gen<N, T>): gen<N, T>'],
+  params: { a: { f32: -0.5 } },
+  wgsl: 'sign(a)',
 })

@@ -1,5 +1,5 @@
-import { defineNode } from '../define'
-import type { NodeDefinition } from '../types'
+import { defineNode } from '../NodeDefinitionFactory'
+import type { NodeDefinition } from '../GraphTypes'
 
 export const outputNode: NodeDefinition = defineNode({
   kind: 'output',
@@ -8,9 +8,9 @@ export const outputNode: NodeDefinition = defineNode({
   group: '输出',
   color: '#91ad82',
   description: '将连接的纹理呈现到预览窗口。',
+  types: ['(surface: f32 | vec<3, f32>): void'],
   inputs: [{ key: 'surface', label: '颜色', type: 'color' }],
   output: null,
-  broadcast: true,
   wrapOutput: true,
   compile({ ops, inputs: { color } }) {
     return color('surface', ops.zero('color'))

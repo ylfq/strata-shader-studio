@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { pack2x16unormNode } from './pack2x16unorm'
 import { unpack2x16unormNode } from './unpack2x16unorm'
 import { pack2x16snormNode } from './pack2x16snorm'

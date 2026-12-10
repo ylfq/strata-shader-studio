@@ -1,10 +1,12 @@
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const bitNotNode: NodeDefinition = defineMathNode({
+export const bitNotNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.bitNot',
   label: '按位取反',
   name: '~',
   group: bitMathGroup,
-  signatures: vectorizeSignatures(intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: '(~a)' }))),
+  types: ['<N extends GenDim, T extends Int>(a: gen<N, T>): gen<N, T>'],
+  wgsl: '(~a)',
 })

@@ -1,55 +1,34 @@
-import {
-  arg,
-  argumentKeys,
-  components,
-  scalarTypes,
-  shortVector,
-  typeName,
-  vectorTypes,
-  widths,
-} from '../../../math/types'
-import type { NodeDefinition } from '../../types'
-import { defineMathNode, type MathSignatureSpec } from '../math/helpers'
+import { components } from '../../../math'
+import type { NodeDefinition } from '../../GraphTypes'
+import { defineTypedMathNode } from '../math/TypedMathNodeFactory'
 
-const combineSignatures: MathSignatureSpec[] = []
-
-for (const size of widths) {
-  const lanes = components.slice(0, size)
-  for (const family of scalarTypes) {
-    const type = vectorTypes[family][size]
-    const wg = typeName(type)
-    const tag = shortVector(family, size)
-    const display = tag.replace(/^([iub]?)vec/, (_, prefix: string) => prefix.toUpperCase() + 'Vec')
-    const params = argumentKeys.slice(0, size)
-    const inputs = params.map((key, i) =>
-      arg(key, family, Number(i === 0), lanes[i]!.toUpperCase(), `输出向量的 ${lanes[i]!.toUpperCase()} 分量`),
-    )
-    combineSignatures.push({
-      id: type,
-      en: 'Combine ' + display,
-      inputs,
-      output: type,
-      wgsl: `${wg}(${params.join(', ')})`,
-    })
-  }
-}
-
-export const combineNode: NodeDefinition = defineMathNode({
+export const combineNode: NodeDefinition = defineTypedMathNode({
   kind: 'combine',
   label: '向量组合',
-  en: 'Combine Vector',
+  en: 'Combine vec<N, T>',
   name: 'Combine',
   group: '组合与拆分',
   icon: 'combine',
+  types: ['<N, T>(...lanes: Tuple<N, T>): vec<N, T>'],
+  idStyle: 'pivot',
   overloadable: true,
+  signatureSelectable: true,
   component: true,
   libraryName: 'Combine',
   libraryGroup: '组合与拆分',
   quickSearch: false,
-  description: '按连线或所选目标类型自动适配，将标量分量（X / Y / Z / W）直接组合为向量。',
+  description: '基于泛型 vec<N, T> 自动推断维度 N 与元素类型 T，将标量分量（X / Y / Z / W）组合为向量。',
   search: [
-    'vec2 vec3 vec4 ivec2 ivec3 ivec4 uvec2 uvec3 uvec4 bvec2 bvec3 bvec4 float',
+    'vecN vec<N, T> vec2 vec3 vec4 ivec2 ivec3 ivec4 uvec2 uvec3 uvec4 bvec2 bvec3 bvec4 f32 i32 u32 bool',
     '向量 组合 构造 合并 拼接 compose merge join construct',
   ],
-  signatures: combineSignatures,
+  portMeta: ({ laneIndex = 0 }) => {
+    const lane = components[laneIndex]!.toUpperCase()
+    return {
+      label: lane,
+      description: `输出向量的 ${lane} 分量`,
+      default: Number(laneIndex === 0),
+    }
+  },
+  wgsl: ({ outWgsl, inputs }) => `${outWgsl}(${inputs.map(p => p.key).join(', ')})`,
 })

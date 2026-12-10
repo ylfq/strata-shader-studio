@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { bitAndNode } from './bitAnd'
 import { bitOrNode } from './bitOr'
 import { bitXorNode } from './bitXor'

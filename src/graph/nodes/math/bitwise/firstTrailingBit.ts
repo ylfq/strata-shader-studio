@@ -1,10 +1,12 @@
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const firstTrailingBitNode: NodeDefinition = defineMathNode({
+export const firstTrailingBitNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.firstTrailingBit',
   label: '最低有效位',
   name: 'firstTrailingBit',
   group: bitMathGroup,
-  signatures: vectorizeSignatures(intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: 'firstTrailingBit(a)' }))),
+  types: ['<N extends GenDim, T extends Int>(a: gen<N, T>): gen<N, T>'],
+  wgsl: 'firstTrailingBit(a)',
 })

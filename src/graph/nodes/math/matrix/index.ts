@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { matrixColumnNode } from './column'
 import { matrixTransposeNode } from './transpose'
 import { matrixDeterminantNode } from './determinant'

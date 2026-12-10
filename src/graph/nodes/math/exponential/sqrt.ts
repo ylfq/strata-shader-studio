@@ -1,10 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const sqrtNode: NodeDefinition = defineMathNode({
+export const sqrtNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.sqrt',
   label: '平方根',
   name: 'sqrt',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 0.5)], output: 'scalar', wgsl: 'sqrt(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 0.5 } },
+  wgsl: 'sqrt(a)',
 })

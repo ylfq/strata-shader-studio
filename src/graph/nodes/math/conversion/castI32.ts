@@ -1,8 +1,8 @@
-import { arg, scalarTypes } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const castI32Node: NodeDefinition = defineMathNode({
+export const castI32Node: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.castI32',
   label: '类型转换 · i32',
   en: 'i32(x)',
@@ -11,13 +11,7 @@ export const castI32Node: NodeDefinition = defineMathNode({
   libraryName: 'i32',
   libraryGroup: '构造与转换',
   search: ['构造与转换', '类型转换', 'cast', '转为 i32', 'i32'],
-  signatures: vectorizeSignatures(
-    scalarTypes
-      .filter(from => from !== 'int')
-      .map(from => ({
-        inputs: [arg('a', from, 1)],
-        output: 'int' as const,
-        wgsl: ({ outWgsl }) => `${outWgsl}(a)`,
-      })),
-  ),
+  types: ['<N extends GenDim, T extends f32 | u32 | bool>(a: gen<N, T>): gen<N, i32>'],
+  params: { a: { default: 1 } },
+  wgsl: ({ outWgsl }) => `${outWgsl}(a)`,
 })

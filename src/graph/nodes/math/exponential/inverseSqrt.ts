@@ -1,10 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const inverseSqrtNode: NodeDefinition = defineMathNode({
+export const inverseSqrtNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.inverseSqrt',
   label: '平方根倒数',
   name: 'inverseSqrt',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 0.5)], output: 'scalar', wgsl: 'inverseSqrt(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 0.5 } },
+  wgsl: 'inverseSqrt(a)',
 })

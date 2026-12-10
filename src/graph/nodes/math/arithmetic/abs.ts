@@ -1,7 +1,8 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, shortcutMathColor, shortcutMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { shortcutMathColor, shortcutMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const absNode: NodeDefinition = defineMathNode({
+export const absNode: NodeDefinition = defineTypedMathNode({
   kind: 'abs',
   label: '绝对值',
   en: 'Absolute',
@@ -12,8 +13,7 @@ export const absNode: NodeDefinition = defineMathNode({
   formula: '|A|',
   description: '取输入的绝对值。',
   quickSearch: false,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', -1)], output: 'scalar', wgsl: 'abs(a)' },
-    ...intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: 'abs(a)' })),
-  ]),
+  types: ['<N extends GenDim, T extends Num>(a: gen<N, T>): gen<N, T>'],
+  params: { a: { f32: -1 } },
+  wgsl: 'abs(a)',
 })

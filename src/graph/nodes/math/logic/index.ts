@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { eqNode } from './eq'
 import { notEqualNode } from './notEqual'
 import { lessThanNode } from './lessThan'

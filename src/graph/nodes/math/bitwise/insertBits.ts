@@ -1,19 +1,13 @@
-import { arg } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const insertBitsNode: NodeDefinition = defineMathNode({
+export const insertBitsNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.insertBits',
   label: '替换位段',
   name: 'insertBits',
   group: bitMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures(
-    intSigs(({ a, b }, type) => ({
-      inputs: [a, b, arg('c', 'uint', 2, '偏移'), arg('d', 'uint', 4, '位数')],
-      output: type,
-      wgsl: 'insertBits(a, b, min(c, 32u), min(d, 32u - min(c, 32u)))',
-    })),
-    [2, 3],
-  ),
+  types: ['<N extends GenDim, T extends Int>(a: T | gen<N, T>, b: T | gen<N, T>, c: u32, d: u32): gen<N, T>'],
+  params: { c: { label: '偏移', default: 2 }, d: { label: '位数', default: 4 } },
+  wgsl: 'insertBits(a, b, min(c, 32u), min(d, 32u - min(c, 32u)))',
 })

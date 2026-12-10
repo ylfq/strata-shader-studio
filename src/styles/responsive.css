@@ -1,4 +1,8 @@
-/* 工作区断点、低高度布局与减少动态效果偏好 */
+/* ============================================================================
+ * 响应式断点、低高度紧凑布局与系统减少动态偏好
+ * ============================================================================ */
+
+/* 超宽桌面端：适当放大侧栏间距与列表行高 */
 @media (min-width: 1550px) {
   .preview-section,
   .properties {
@@ -12,6 +16,7 @@
     margin-top: 15px;
   }
 }
+/* 中等桌面端（≤1100px）：收紧左右侧栏宽度 */
 @media (max-width: 1100px) {
   .workbench {
     grid-template-columns: 173px minmax(0, 1fr) 258px;
@@ -45,6 +50,7 @@
     margin-right: 12px;
   }
 }
+/* 紧凑平板端（≤880px）：隐藏节点计数与分隔线 */
 @media (max-width: 880px) {
   .workbench {
     grid-template-columns: 150px minmax(0, 1fr) 225px;
@@ -66,6 +72,7 @@
     min-height: 65px;
   }
 }
+/* 移动端单面板切换模式（≤730px） */
 @media (max-width: 730px) {
   .topbar {
     padding: 0 12px;
@@ -204,12 +211,6 @@
   .parameter {
     margin-top: 16px;
   }
-  .parameter input[type='range'] {
-    height: 26px;
-  }
-  .color-line input {
-    height: 34px;
-  }
   .icon-button {
     width: 34px;
     height: 34px;
@@ -232,6 +233,7 @@
     height: 38px;
   }
 }
+/* 矮屏桌面端（高度 ≤680px）：压缩垂直留白 */
 @media (max-height: 680px) and (min-width: 731px) {
   .workspace-head {
     min-height: 60px;
@@ -257,6 +259,7 @@
     height: 23px;
   }
 }
+/* 矮屏移动端（高度 ≤500px） */
 @media (max-height: 500px) and (max-width: 730px) {
   .workspace-head {
     min-height: 47px;
@@ -265,6 +268,7 @@
     display: none;
   }
 }
+/* 尊重系统「减弱动态效果」无障碍偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,

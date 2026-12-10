@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../types'
+import type { NodeDefinition } from '../../GraphTypes'
 import { combineNode } from './combine'
 import { combineMatrixNode } from './combineMatrix'
 import { splitNode } from './split'

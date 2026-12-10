@@ -1,5 +1,6 @@
-import { defineNode, scalarParam } from '../../define'
-import type { NodeDefinition } from '../../types'
+import { defineNode } from '../../NodeDefinitionFactory'
+import { scalarParam } from '../../ParamSpecs'
+import type { NodeDefinition } from '../../GraphTypes'
 
 export const timeNode: NodeDefinition = defineNode({
   kind: 'time',

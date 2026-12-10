@@ -1,10 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const tanhNode: NodeDefinition = defineMathNode({
+export const tanhNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.tanh',
   label: '双曲正切',
   name: 'tanh',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 0.5)], output: 'scalar', wgsl: 'tanh(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 0.5 } },
+  wgsl: 'tanh(a)',
 })

@@ -1,11 +1,13 @@
-import { arg } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, logicMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { logicMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const logicalNotNode: NodeDefinition = defineMathNode({
+export const logicalNotNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.logicalNot',
   label: '逻辑非',
   name: '!',
   group: logicMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [arg('a', 'bool', 1)], output: 'bool', wgsl: '(!a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, bool>): gen<N, bool>'],
+  params: { a: { default: 1 } },
+  wgsl: '(!a)',
 })

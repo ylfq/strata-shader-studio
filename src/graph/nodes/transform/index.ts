@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../types'
+import type { NodeDefinition } from '../../GraphTypes'
 import { transformNode } from './transform'
 import { transformMatrixNode } from './transformMatrix'
 

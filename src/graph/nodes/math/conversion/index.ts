@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { typedValueNode } from './value'
 import { splatNode } from './splat'
 import { castF32Node } from './castF32'

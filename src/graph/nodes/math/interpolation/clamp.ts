@@ -1,19 +1,17 @@
-import { arg } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, intSigs, scalarMathGroup, threeFloats, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const clampNode: NodeDefinition = defineMathNode({
+export const clampNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.clamp',
   label: '范围限制',
   name: 'clamp',
   group: scalarMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: threeFloats(0.5, 0, 1, ['输入', '下限', '上限']), output: 'scalar', wgsl: 'clamp(a, b, c)' },
-    ...intSigs(({ a }, type) => ({
-      inputs: [a, arg('b', type, 0), arg('c', type, 8)],
-      output: type,
-      wgsl: 'clamp(a, b, c)',
-    })),
-  ]),
+  types: ['<N extends GenDim, T extends Num>(a: T | gen<N, T>, b: T | gen<N, T>, c: T | gen<N, T>): gen<N, T>'],
+  params: {
+    a: { label: '输入', f32: 0.5 },
+    b: { label: '下限', f32: 0, i32: 0, u32: 0 },
+    c: { label: '上限', f32: 1, i32: 8, u32: 8 },
+  },
+  wgsl: 'clamp(a, b, c)',
 })

@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { elementNode } from './element'
 import { dotNode } from './dot'
 import { crossNode } from './cross'

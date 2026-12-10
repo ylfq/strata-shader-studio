@@ -1,18 +1,16 @@
-import { arg, unit, vectorTypes, widths } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, logicMathGroup } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { logicMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const allNode: NodeDefinition = defineMathNode({
+export const allNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.all',
   label: '全部分量为真',
+  en: 'all(gen<N, bool>)',
   name: 'all',
   group: logicMathGroup,
-  signatures: [
-    { inputs: [arg('a', 'bool', 1)], output: 'bool', wgsl: 'all(a)' },
-    ...widths.map(size => ({
-      inputs: [arg('a', vectorTypes.bool[size], unit(size))],
-      output: 'bool' as const,
-      wgsl: 'all(a)',
-    })),
-  ],
+  description: '判断布尔值或布尔向量是否全部分量为真，连线时内部自动推断维度。',
+  search: ['比较与逻辑', 'vecN', 'vec<N, bool>', 'all', '全真'],
+  types: ['<N extends GenDim>(a: gen<N, bool>): bool'],
+  params: { a: { default: 'unit' } },
+  wgsl: 'all(a)',
 })

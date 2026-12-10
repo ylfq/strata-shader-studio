@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { sinNode } from './sin'
 import { cosNode } from './cos'
 import { tanNode } from './tan'
