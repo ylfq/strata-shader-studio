@@ -1,65 +1,80 @@
-// 编辑器和渲染器共享的节点图接口。内部模块直接引用定义处，避免循环依赖。
+/**
+ * 编辑器与渲染器共享的节点图公共入口。
+ * 约定：`src/graph/` 内部子模块应直接引用兄弟文件，避免经过本入口导致循环依赖。
+ */
+
 export type {
-  Kind,
-  PortType,
-  ParamValue,
-  Params,
-  GNode,
   Edge,
+  GNode,
   Graph,
+  InputPort,
+  Kind,
+  MonomorphFactory,
+  NodeCompileContext,
+  NodeCompiler,
+  NodeDefinition,
+  NodeLibraryMeta,
+  NodeSignature,
+  OutputPort,
   Param,
+  Params,
+  ParamValue,
+  PortType,
   RangeParam,
   ColorParam,
   TupleParam,
-  NodeDefinition,
-  NodeSignature,
-  NodeLibraryMeta,
-  NodeCompileContext,
-  NodeCompiler,
-  InputPort,
-  OutputPort,
-} from './types'
+} from './GraphTypes'
 export {
-  defineNode,
+  cloneParamValue,
+  colorParam,
   rangeParam,
   scalarParam,
-  colorParam,
   tupleParam,
-  type NodeSpec,
   type ParamSpec,
-  type SignatureSpec,
-} from './define'
+} from './ParamSpecs'
+export { buildNodeSignature, type MonomorphSpec } from './SignatureBuilder'
+export { defineNode, type NodeSpec } from './NodeDefinitionFactory'
 export {
   catalog,
-  definitionOf,
-  signatureOf,
-  hasSignature,
-  nodeSignature,
-  inputsOf,
-  outputsOf,
-  paramsOf,
-  nodeLabel,
-  nodeEn,
-  isKind,
-  nodeDefinitions,
-  nodeKinds,
   defaultGraph,
   defaultParams,
   defaultsOf,
-  makeNode,
-  isPreviewEnabled,
-  outputPorts,
-  outputTypeOf,
+  definitionOf,
+  findSignatureByInputs,
+  formatGenericSignature,
   formatSignature,
-} from './catalog'
+  hasSignature,
+  inputsOf,
+  isKind,
+  isPreviewEnabled,
+  makeNode,
+  nodeDefinitions,
+  nodeEn,
+  nodeKinds,
+  nodeLabel,
+  nodeSignature,
+  outputPorts,
+  outputsOf,
+  outputTypeOf,
+  paramsOf,
+  portAcceptsType,
+  portTypeExprOf,
+  signatureOf,
+  signaturePivot,
+} from './NodeCatalog'
 export {
   adaptParamsForSignature,
   canConnect,
+  compatiblePortsFor,
   compatibleSignatures,
   connectedEdges,
-  overloadSignatures,
+  pruneInvalidEdges,
   resolveGraph,
-} from './inference'
+  resolveGraphDetailed,
+  tryConnectEdges,
+  type ConnectResult,
+  type ResolveGraphResult,
+} from './GraphInference'
 export {
   affectedDescendants,
   ancestors,
@@ -69,6 +84,7 @@ export {
   usesTime,
   usesTimeFromIndex,
   type GraphIndex,
-} from './topology'
+} from './GraphTopology'
 export { compileGraph } from './compile'
-export type { ComponentKey, NodeOutput, ShaderOps, SplitOutput } from './compile/operations'
+export type { ComponentKey, NodeOutput, ShaderOps, SplitOutput } from './compile/ShaderOperations'
+export type { TypeDiagnostic } from '../typesystem'

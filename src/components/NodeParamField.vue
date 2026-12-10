@@ -1,7 +1,13 @@
 <script setup lang="ts">
+/**
+ * 画布节点卡片内联参数控件组件。
+ * 根据参数类型与连线驱动态，在节点行内渲染只读实时值、颜色选择器、元组编辑按钮或可拖拽数值条，
+ * 并阻止指针/键盘事件向画布容器冒泡，避免调参时误触节点拖拽或快捷键。
+ */
+
 import { computed } from 'vue'
-import { nodeLabel, type GNode, type ParamValue, type Param } from '../graph'
-import type { DrivenParamState } from '../editor/drivenValues'
+import { nodeLabel, type GNode, type Param, type ParamValue } from '../graph'
+import { drivenRangeFill, drivenRangeText, type DrivenParamState } from '../editor/DrivenValues'
 import ScrubNumberField from './ScrubNumberField.vue'
 import TupleField from './TupleField.vue'
 
@@ -11,20 +17,16 @@ const props = defineProps<{
   label?: string
   drivenState?: DrivenParamState | undefined
 }>()
+
 const emit = defineEmits<{ change: [value: ParamValue]; finish: [] }>()
+
 const displayLabel = computed(() => props.label ?? props.param.label)
 const name = computed(() => nodeLabel(props.node) + ' · ' + displayLabel.value)
 const current = computed(() => props.node.params[props.param.key])
 const driven = computed(() => props.drivenState !== undefined)
-
-const drivenFill = computed(() => {
-  const state = props.drivenState
-  if (!state || props.param.type !== 'range' || props.param.softRange) return null
-  if (state.kind !== 'scalar' || !Number.isFinite(state.value) || props.param.max <= props.param.min) return null
-  const pct = Math.max(0, Math.min(100, ((state.value - props.param.min) / (props.param.max - props.param.min)) * 100))
-  return pct + '%'
-})
-
+const drivenFill = computed(() =>
+  props.param.type === 'range' ? drivenRangeFill(props.param, props.drivenState) : null,
+)
 const description = computed(() => props.param.description || undefined)
 
 function commitColor(event: Event): void {
@@ -33,7 +35,7 @@ function commitColor(event: Event): void {
   if (!driven.value && /^#[0-9a-f]{6}$/i.test(value) && value !== current.value) emit('change', value)
 }
 
-// 结束一次编辑事务。颜色选择器会连续触发 input，最终的 change 才提交历史边界。
+// 结束一次编辑事务；颜色选择器连续触发 input，仅在最终 change 时提交历史边界
 function finishColor(event: Event): void {
   commitColor(event)
   emit('finish')
@@ -94,9 +96,7 @@ function commitTuple(value: number[]): void {
         <span class="bar-left">
           <span>{{ displayLabel }}</span>
         </span>
-        <span class="bar-value">
-          {{ drivenState.kind === 'scalar' ? drivenState.text : drivenState.kind === 'spatial' ? 'f(uv)' : '…' }}
-        </span>
+        <span class="bar-value">{{ drivenRangeText(drivenState) }}</span>
       </span>
     </template>
     <template v-else>
@@ -109,11 +109,7 @@ function commitTuple(value: number[]): void {
         :title="description"
         @change="commitTuple"
       />
-      <label
-        v-else-if="param.type === 'color'"
-        class="blender-color-bar editable"
-        @mousedown.prevent.stop
-      >
+      <label v-else-if="param.type === 'color'" class="blender-color-bar editable" @mousedown.prevent.stop>
         <span class="bar-left">{{ displayLabel }}</span>
         <input
           type="color"

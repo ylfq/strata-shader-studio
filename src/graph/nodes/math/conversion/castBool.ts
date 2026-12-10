@@ -1,8 +1,8 @@
-import { arg, scalarTypes } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const castBoolNode: NodeDefinition = defineMathNode({
+export const castBoolNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.castBool',
   label: '类型转换 · bool',
   en: 'bool(x)',
@@ -11,13 +11,7 @@ export const castBoolNode: NodeDefinition = defineMathNode({
   libraryName: 'bool',
   libraryGroup: '构造与转换',
   search: ['构造与转换', '类型转换', 'cast', '转为 bool', 'bool'],
-  signatures: vectorizeSignatures(
-    scalarTypes
-      .filter(from => from !== 'bool')
-      .map(from => ({
-        inputs: [arg('a', from, 1)],
-        output: 'bool' as const,
-        wgsl: ({ outWgsl }) => `${outWgsl}(a)`,
-      })),
-  ),
+  types: ['<N extends GenDim, T extends Num>(a: gen<N, T>): gen<N, bool>'],
+  params: { a: { default: 1 } },
+  wgsl: ({ outWgsl }) => `${outWgsl}(a)`,
 })

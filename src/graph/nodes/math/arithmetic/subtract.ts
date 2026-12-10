@@ -1,22 +1,8 @@
-import { arg, matrixTypes, widths } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import {
-  defineMathNode,
-  floatArg,
-  intSigs,
-  matrixIdentity,
-  shortcutMathColor,
-  shortcutMathGroup,
-  vectorizeSignatures,
-} from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { shortcutMathColor, shortcutMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-const matrixSubSigs = widths.map(size => {
-  const matrix = matrixTypes[size]
-  const id = matrixIdentity(size)
-  return { inputs: [arg('a', matrix, id), arg('b', matrix, id)], output: matrix, wgsl: '(a - b)' }
-})
-
-export const subtractNode: NodeDefinition = defineMathNode({
+export const subtractNode: NodeDefinition = defineTypedMathNode({
   kind: 'subtract',
   label: '减法',
   en: 'Subtract',
@@ -27,14 +13,12 @@ export const subtractNode: NodeDefinition = defineMathNode({
   formula: 'A − B',
   description: '计算 A 减去 B，支持标量、向量、标量-向量混算与矩阵相减。',
   quickSearch: false,
-  broadcast: true,
   nativeScalarInputs: 'binary',
   search: ['算术', '矩阵相减', 'subtract', '−', '-'],
-  signatures: [
-    ...vectorizeSignatures([
-      { inputs: [floatArg('a', 1), floatArg('b', 0.5)], output: 'scalar', wgsl: '(a - b)' },
-      ...intSigs(({ a, b }, type) => ({ inputs: [a, b], output: type, wgsl: '(a - b)' })),
-    ]),
-    ...matrixSubSigs,
+  types: [
+    '<N extends GenDim, T extends Num>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, T>',
+    '<N>(a: mat<N>, b: mat<N>): mat<N>',
   ],
+  params: { a: { f32: 1 }, b: { f32: 0.5 } },
+  wgsl: '(a - b)',
 })

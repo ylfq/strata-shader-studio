@@ -1,7 +1,8 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, shortcutMathColor, shortcutMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { shortcutMathColor, shortcutMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const cosNode: NodeDefinition = defineMathNode({
+export const cosNode: NodeDefinition = defineTypedMathNode({
   kind: 'cos',
   label: '余弦',
   en: 'Cosine',
@@ -12,5 +13,6 @@ export const cosNode: NodeDefinition = defineMathNode({
   formula: 'cos(A)',
   description: '计算输入的余弦。角度单位为弧度。',
   quickSearch: false,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 1)], output: 'scalar', wgsl: 'cos(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  wgsl: 'cos(a)',
 })

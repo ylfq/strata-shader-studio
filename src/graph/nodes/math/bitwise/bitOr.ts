@@ -1,16 +1,13 @@
-import { arg } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const bitOrNode: NodeDefinition = defineMathNode({
+export const bitOrNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.bitOr',
   label: '按位或',
   name: '|',
   group: bitMathGroup,
-  broadcast: true,
   search: ['整数与位运算', '比较与逻辑', '按位或', '非短路或', '|'],
-  signatures: vectorizeSignatures([
-    ...intSigs(({ a, b }, type) => ({ inputs: [a, b], output: type, wgsl: '(a | b)' })),
-    { inputs: [arg('a', 'bool', 1), arg('b', 'bool', 0)], output: 'bool', wgsl: '(a | b)' },
-  ]),
+  types: ['<N extends GenDim, T extends Int | bool>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, T>'],
+  wgsl: '(a | b)',
 })

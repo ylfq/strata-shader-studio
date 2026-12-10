@@ -1,10 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const logNode: NodeDefinition = defineMathNode({
+export const logNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.log',
   label: '自然对数',
   name: 'log',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 0.5)], output: 'scalar', wgsl: 'log(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 0.5 } },
+  wgsl: 'log(a)',
 })

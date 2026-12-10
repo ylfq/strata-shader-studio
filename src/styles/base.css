@@ -1,4 +1,6 @@
-/* 主题变量、通用控件和顶部工作区 */
+/* ============================================================================
+ * 主题设计令牌、全局基础样式与顶部导航栏
+ * ============================================================================ */
 :root {
   font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
   color: #e7e9e7;
@@ -136,9 +138,6 @@ button:active:enabled {
 .selected-node,
 .param-title,
 .reset,
-.field-line,
-.color-line,
-.color-line span,
 .remove-node,
 .document-controls,
 .dialog-choice,
@@ -202,6 +201,7 @@ button:active:enabled {
   background: #c3f8d8;
   color: #0c2014;
 }
+/* 顶部主视图切换（设计台 / 案例库） */
 .view-tabs {
   display: inline-flex;
   align-items: center;

@@ -1,28 +1,7 @@
-/* 运算快捷区与播放控制样式 */
-.math-group .group-items {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px 4px;
-  margin: 2px 4px;
-}
-.math-group .library-item {
-  height: 29px;
-  gap: 5px;
-  padding: 0 4px;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.math-group .kind-icon {
-  width: 21px;
-  height: 21px;
-  border-radius: 4px;
-}
-.math-group .kind-icon svg {
-  width: 13px;
-  height: 13px;
-}
-.math-group .item-add {
-  display: none;
-}
+/* ============================================================================
+ * 动画时间轴播放控制条与连线驱动徽标
+ * ============================================================================ */
+
 .playback {
   display: flex;
   align-items: center;
@@ -86,6 +65,8 @@
   border-left: 1px solid #405047;
   border-radius: 0;
 }
+
+/* 连线驱动状态小徽标 */
 .driven-badge {
   display: inline-flex;
   align-items: center;
@@ -94,29 +75,9 @@
   font-size: 9px;
   color: var(--mint);
 }
-.driven input:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-@media (min-width: 731px) and (max-width: 990px) {
-  .math-group .group-items {
-    margin: 2px 0;
-    gap: 2px;
-  }
-  .math-group .library-item {
-    gap: 3px;
-    padding: 0 2px;
-  }
-  .math-group .kind-icon {
-    width: 18px;
-    height: 20px;
-  }
-}
+
+/* 移动端放大播放按钮触控面积 */
 @media (max-width: 730px) {
-  .math-group .library-item {
-    min-height: 38px;
-    padding-left: 10px;
-  }
   .transport,
   .time-reset {
     height: 34px;

@@ -1,7 +1,8 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, shortcutMathColor, shortcutMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { shortcutMathColor, shortcutMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const minNode: NodeDefinition = defineMathNode({
+export const minNode: NodeDefinition = defineTypedMathNode({
   kind: 'min',
   label: '最小值',
   en: 'Minimum',
@@ -12,9 +13,7 @@ export const minNode: NodeDefinition = defineMathNode({
   formula: 'min(A, B)',
   description: '取 A 和 B 中较小的值。',
   quickSearch: false,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.25), floatArg('b', 0.75)], output: 'scalar', wgsl: 'min(a, b)' },
-    ...intSigs(({ a, b }, type) => ({ inputs: [a, b], output: type, wgsl: 'min(a, b)' })),
-  ]),
+  types: ['<N extends GenDim, T extends Num>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, T>'],
+  params: { a: { f32: 0.25 }, b: { f32: 0.75 } },
+  wgsl: 'min(a, b)',
 })

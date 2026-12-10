@@ -1,5 +1,7 @@
-import type { NodeDefinition } from '../../types'
-import { defineNoiseNode, seedParam, simplex2Helper, simplex3Helper } from './helpers'
+import type { NodeDefinition } from '../../GraphTypes'
+import { defineNoiseNode, seedParam } from './NoiseNodeFactory'
+import { simplex2Helper } from './NoiseWgsl2D'
+import { simplex3Helper } from './NoiseWgsl3D'
 
 export const simplexNoiseNode: NodeDefinition = defineNoiseNode({
   kind: 'simplexNoise',

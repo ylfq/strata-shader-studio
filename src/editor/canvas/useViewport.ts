@@ -1,9 +1,17 @@
+/**
+ * 画布视口坐标变换、缩放、滚轮平移与自适应居中的组合式函数。
+ * 视口坐标采用 CSS 像素，节点与连线采用缩放前的世界坐标；节点拖拽期间由调用方提供临时世界坐标。
+ */
+
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { isPreviewEnabled, type GNode } from '../../graph'
-import type { Point } from '../wirePath'
-import { cardHeight, cardWidth, previewSize, thumbnailPosition } from './layout'
+import type { Point } from '../WirePath'
+import { cardHeight, cardWidth, previewSize, thumbnailPosition } from './CanvasLayout'
 
-/** 视口坐标使用像素，节点坐标使用缩放前的画布单位。拖动期间由调用方提供临时位置。 */
+/** 视口状态与坐标换算句柄。 */
+export type ViewportController = ReturnType<typeof useViewport>
+
+/** 管理画布容器尺寸观测、平移偏移、指针锚定缩放与 `fit()` 自动居中。 */
 export function useViewport(
   surface: Ref<HTMLElement | undefined>,
   nodes: () => readonly GNode[],
@@ -14,11 +22,12 @@ export function useViewport(
   const zoom = ref(1)
   let observer: ResizeObserver | undefined
 
+  /** 计算指定节点上方缩略图的左上角世界坐标。 */
   function previewPosition(node: GNode): Point {
     return thumbnailPosition(node, position(node))
   }
 
-  // 展开预览后仅平移到足以看清缩略图的位置，保持当前缩放比例。
+  /** 展开节点预览后仅平移到足以看清缩略图的位置，保持当前缩放比例不变。 */
   function revealPreview(node: GNode): void {
     const p = previewPosition(node)
     const size = previewSize * zoom.value
@@ -29,23 +38,32 @@ export function useViewport(
       y: offset.value.y + Math.max(8, Math.min(bounds.value.height - size - 8, dy)) - dy,
     }
   }
+
+  /** 将浏览器客户端坐标转换为相对画布容器左上角的局部像素坐标。 */
   function local(client: Point): Point {
     const rect = surface.value?.getBoundingClientRect()
     return { x: client.x - (rect?.left ?? 0), y: client.y - (rect?.top ?? 0) }
   }
+
+  /** 将画布局部像素坐标转换为未缩放的世界坐标。 */
   function world(pixel: Point): Point {
     return { x: (pixel.x - offset.value.x) / zoom.value, y: (pixel.y - offset.value.y) / zoom.value }
   }
+
+  /** 返回当前画布可视区域中心点对应的世界坐标（供点击添加节点定位）。 */
   function centerPoint(): Point {
     return world({ x: bounds.value.width / 2, y: bounds.value.height / 2 })
   }
-  // 缩放前后保持指针下方的世界坐标不变。
-  function setZoom(next: number, pivot = { x: bounds.value.width / 2, y: bounds.value.height / 2 }) {
+
+  /** 以指定局部锚点为中心设置缩放倍率，确保缩放前后锚点下方世界坐标不动。 */
+  function setZoom(next: number, pivot = { x: bounds.value.width / 2, y: bounds.value.height / 2 }): void {
     const fixed = world(pivot)
     const scale = Math.min(2, Math.max(0.15, next))
     offset.value = { x: pivot.x - fixed.x * scale, y: pivot.y - fixed.y * scale }
     zoom.value = scale
   }
+
+  /** 计算所有节点卡片及其已展开缩略图的联合世界包围盒。 */
   const extent = computed(() => {
     const cards = nodes()
     if (!cards.length) return { x: 0, y: 0, width: 480, height: 300 }
@@ -55,15 +73,16 @@ export function useViewport(
     const bottom = Math.max(...cards.map(n => position(n).y + cardHeight(n)))
     return { x, y, width: right - x, height: bottom - y }
   })
-  // 向后弯曲的连线可能超出节点包围盒，适应窗口时还要计入实际曲线边界。
+
+  /** 自适应缩放并居中显示整张节点图（同时计入实际 SVG `.wire-visible` 曲线边界）。 */
   function fit(): void {
     const { width, height } = bounds.value
     if (!width || !height) return
     const cards = extent.value
-    let left = cards.x,
-      top = cards.y
-    let right = cards.x + cards.width,
-      bottom = cards.y + cards.height
+    let left = cards.x
+    let top = cards.y
+    let right = cards.x + cards.width
+    let bottom = cards.y + cards.height
     surface.value?.querySelectorAll<SVGPathElement>('.wire-visible').forEach(path => {
       const wire = path.getBBox()
       left = Math.min(left, wire.x)
@@ -82,6 +101,8 @@ export function useViewport(
       y: (usableHeight - graphHeight * zoom.value) / 2 - top * zoom.value + 12,
     }
   }
+
+  /** 处理画布滚轮事件：默认指针中心缩放，按住 Shift 平移。 */
   function wheel(event: WheelEvent): void {
     event.preventDefault()
     if (event.shiftKey) {

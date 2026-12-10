@@ -1,5 +1,5 @@
-import { defineNode } from '../../define'
-import type { NodeDefinition } from '../../types'
+import { defineNode } from '../../NodeDefinitionFactory'
+import type { NodeDefinition } from '../../GraphTypes'
 
 export const uvNode: NodeDefinition = defineNode({
   kind: 'uv',

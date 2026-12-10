@@ -1,16 +1,15 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const remainderNode: NodeDefinition = defineMathNode({
+export const remainderNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.remainder',
   label: '取余',
   name: '%',
   group: scalarMathGroup,
-  broadcast: true,
   nativeScalarInputs: 'binary',
   search: ['算术', '浮点余数', '余数', 'remainder', '%'],
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.5), floatArg('b', 2)], output: 'scalar', wgsl: '(a % b)' },
-    ...intSigs(({ a, b }, type) => ({ inputs: [a, b], output: type, wgsl: '(a % b)' })),
-  ]),
+  types: ['<N extends GenDim, T extends Num>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, T>'],
+  params: { a: { f32: 0.5 }, b: { f32: 2 } },
+  wgsl: '(a % b)',
 })

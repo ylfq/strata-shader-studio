@@ -1,7 +1,8 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, shortcutMathColor, shortcutMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { shortcutMathColor, shortcutMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const maxNode: NodeDefinition = defineMathNode({
+export const maxNode: NodeDefinition = defineTypedMathNode({
   kind: 'max',
   label: '最大值',
   en: 'Maximum',
@@ -12,9 +13,7 @@ export const maxNode: NodeDefinition = defineMathNode({
   formula: 'max(A, B)',
   description: '取 A 和 B 中较大的值。',
   quickSearch: false,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.25), floatArg('b', 0.75)], output: 'scalar', wgsl: 'max(a, b)' },
-    ...intSigs(({ a, b }, type) => ({ inputs: [a, b], output: type, wgsl: 'max(a, b)' })),
-  ]),
+  types: ['<N extends GenDim, T extends Num>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, T>'],
+  params: { a: { f32: 0.25 }, b: { f32: 0.75 } },
+  wgsl: 'max(a, b)',
 })

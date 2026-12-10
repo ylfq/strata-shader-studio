@@ -1,13 +1,16 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const stepNode: NodeDefinition = defineMathNode({
+export const stepNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.step',
   label: '阶跃',
   name: 'step',
   group: scalarMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.5, '边界'), floatArg('b', 0.75, '输入')], output: 'scalar', wgsl: 'step(a, b)' },
-  ]),
+  types: ['<N extends GenDim>(a: f32 | gen<N, f32>, b: f32 | gen<N, f32>): gen<N, f32>'],
+  params: {
+    a: { label: '边界', default: 0.5 },
+    b: { label: '输入', default: 0.75 },
+  },
+  wgsl: 'step(a, b)',
 })

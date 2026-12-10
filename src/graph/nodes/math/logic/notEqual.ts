@@ -1,16 +1,13 @@
-import { arg } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, logicMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { logicMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const notEqualNode: NodeDefinition = defineMathNode({
+export const notEqualNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.notEqual',
   label: '不等于',
   name: '!=',
   group: logicMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.25), floatArg('b', 0.5)], output: 'bool', wgsl: '(a != b)' },
-    ...intSigs(({ a, b }) => ({ inputs: [a, b], output: 'bool', wgsl: '(a != b)' })),
-    { inputs: [arg('a', 'bool', 1), arg('b', 'bool', 0)], output: 'bool', wgsl: '(a != b)' },
-  ]),
+  types: ['<N extends GenDim, T>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, bool>'],
+  params: { a: { f32: 0.25, bool: 1 }, b: { f32: 0.5, bool: 0 } },
+  wgsl: '(a != b)',
 })

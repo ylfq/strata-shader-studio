@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * 节点属性检查器面板。
+ * 展示当前选中节点的身份信息、泛型签名说明、维度/标量或目标签名切换器、参数列表及节点删除操作。
+ */
+
 import { computed } from 'vue'
 import {
   definitionOf,
@@ -6,24 +11,26 @@ import {
   nodeEn,
   nodeLabel,
   nodeSignature,
-  overloadSignatures,
   paramsOf,
+  signaturePivot,
   type GNode,
   type ParamValue,
-  type RangeParam,
 } from '../graph'
-import { laneType, matrixSize, typeName } from '../math/types'
-import { formatTupleLane, type DrivenParamState } from '../editor/drivenValues'
+import { typeTraits, type ScalarType, type Width } from '../math'
+import { formatClause } from '../typesystem'
+import type { DrivenParamState } from '../editor/DrivenValues'
+import { buildSelectableSignatures, buildVectorControls } from '../editor/VectorControlModel'
 import Icon from './Icon.vue'
-import ScrubNumberField from './ScrubNumberField.vue'
-import TupleField from './TupleField.vue'
+import InspectorParamItem from './InspectorParamItem.vue'
 
 const props = defineProps<{
   current: GNode | undefined
+  selectedCount: number
   drivenInputs: ReadonlySet<string>
   drivenStates: ReadonlyMap<string, DrivenParamState>
   compatibleSignatures: ReadonlySet<string>
 }>()
+
 const emit = defineEmits<{
   edit: [id: string, key: string, value: ParamValue]
   'change-signature': [id: string, signatureId: string]
@@ -35,39 +42,28 @@ const emit = defineEmits<{
 const activeParams = computed(() => (props.current ? paramsOf(props.current) : []))
 const activeSig = computed(() => (props.current ? nodeSignature(props.current) : undefined))
 const activeSignatureText = computed(() => (activeSig.value ? formatSignature(activeSig.value) : ''))
-const selectableSignatures = computed(() => {
+
+const genericClauses = computed<readonly string[]>(() => {
   const node = props.current
   if (!node) return []
   const def = definitionOf(node.kind)
-  if ((!def.library?.component && !def.signatureSelectable) || def.signatures.length <= 1) return []
-  return def.signatures.map(sig => {
-    const label =
-      def.group === '变换'
-        ? sig.id === 'mat3' || sig.id === 'uv'
-          ? `二维空间 · ${typeName(sig.output ?? 'uv')}`
-          : `三维空间 · ${typeName(sig.output ?? 'color')}`
-        : def.group === '噪声'
-          ? sig.id === 'uv'
-            ? '二维 (vec2)'
-            : '三维 (vec3)'
-          : typeName(sig.output ?? sig.previewType ?? 'scalar')
-    return {
-      id: sig.id,
-      label,
-      disabled: !props.compatibleSignatures.has(sig.id),
-    }
-  })
+  if (!def.isPolymorphic || !def.overloadable) return []
+  return def.scheme.clauses.map(clause => formatClause(clause))
 })
-const inferredSignature = computed(() => {
-  const node = props.current
-  if (!node) return ''
-  return overloadSignatures(node.kind, node.signature).length > 1 ? activeSignatureText.value : ''
-})
+
+const vectorControls = computed(() =>
+  buildVectorControls(props.current, activeSig.value, props.compatibleSignatures),
+)
+
+const selectableSignatures = computed(() =>
+  buildSelectableSignatures(props.current, vectorControls.value !== null, props.compatibleSignatures),
+)
+
 const description = computed(() => {
   const node = props.current
   if (!node) return ''
   const def = definitionOf(node.kind)
-  return def.description || (inferredSignature.value ? '' : def.library ? activeSignatureText.value : '')
+  return def.description || (genericClauses.value.length > 0 ? '' : def.library ? activeSignatureText.value : '')
 })
 
 function changeSignature(event: Event): void {
@@ -77,76 +73,29 @@ function changeSignature(event: Event): void {
   }
 }
 
-function param(key: string, value: ParamValue): void {
-  if (props.current) emit('edit', props.current.id, key, value)
+function selectVectorWidth(width: 1 | Width): void {
+  const node = props.current
+  const active = activeSig.value
+  const ctrl = vectorControls.value
+  if (!node || !active || !ctrl) return
+  const pivot = signaturePivot(active)
+  const currentScalar = pivot ? typeTraits(pivot).scalar : 'scalar'
+  const nextId = ctrl.findSignature(width, currentScalar)
+  if (nextId) emit('change-signature', node.id, nextId)
 }
 
-function editColorInput(key: string, event: Event): void {
-  const input = event.currentTarget
-  if (input instanceof HTMLInputElement) {
-    param(key, input.value)
-  }
-}
-
-function tupleValue(value: ParamValue | undefined): number[] {
-  if (!Array.isArray(value)) throw new Error('向量或矩阵缺少分量')
-  return value
-}
-
-function commitTuple(key: string, value: number[]): void {
-  param(key, value)
-  emit('finish')
-}
-
-function editTupleLane(key: string, index: number, value: number): void {
-  const current = props.current?.params[key]
-  if (!Array.isArray(current)) return
-  const next = current.slice()
-  next[index] = value
-  param(key, next)
-}
-
-function toggleBoolLane(key: string, index: number): void {
-  const current = props.current?.params[key]
-  if (!Array.isArray(current)) return
-  const next = current.slice()
-  next[index] = next[index] ? 0 : 1
-  param(key, next)
-  emit('finish')
-}
-
-function axisLabel(index: number): string {
-  return 'XYZW'[index] ?? String(index + 1)
-}
-
-function drivenStateOf(key: string): DrivenParamState | undefined {
-  return props.drivenStates.get(key)
-}
-
-function drivenRangeText(state: DrivenParamState): string {
-  if (state.kind === 'scalar') return state.text
-  if (state.kind === 'spatial') return 'f(uv)'
-  return '…'
-}
-
-function drivenFillStyle(field: RangeParam): Record<string, string> | undefined {
-  const state = props.drivenStates.get(field.key)
-  if (!state || field.softRange || state.kind !== 'scalar' || !Number.isFinite(state.value) || field.max <= field.min)
-    return undefined
-  const pct = Math.max(0, Math.min(100, ((state.value - field.min) / (field.max - field.min)) * 100))
-  return { '--fill': pct + '%' }
-}
-
-function drivenTupleValues(key: string): number[] | null {
-  const state = props.drivenStates.get(key)
-  return state?.kind === 'tuple' ? state.value : null
-}
-
-function drivenColorHex(key: string): string | null {
-  const state = props.drivenStates.get(key)
-  return state?.kind === 'color' ? state.hex : null
+function selectVectorScalar(scalar: ScalarType): void {
+  const node = props.current
+  const active = activeSig.value
+  const ctrl = vectorControls.value
+  if (!node || !active || !ctrl) return
+  const pivot = signaturePivot(active)
+  const currentWidth = pivot ? typeTraits(pivot).width : 2
+  const nextId = ctrl.findSignature(currentWidth, scalar)
+  if (nextId) emit('change-signature', node.id, nextId)
 }
 </script>
+
 <template>
   <section class="properties">
     <header class="sub-head">
@@ -157,6 +106,10 @@ function drivenColorHex(key: string): string | null {
       <Icon name="sliders" :size="17" class="muted" />
     </header>
     <template v-if="current">
+      <div v-if="selectedCount > 1" class="multi-select-banner">
+        <span>已框选 {{ selectedCount }} 个节点</span>
+        <button type="button" @click="emit('remove')">删除所选</button>
+      </div>
       <div class="selected-node">
         <span class="selected-icon kind-icon" :style="{ '--node-color': definitionOf(current.kind).color }">
           <Icon :name="definitionOf(current.kind).icon ?? current.kind" :size="20" />
@@ -168,11 +121,49 @@ function drivenColorHex(key: string): string | null {
         <span class="selected-id">{{ definitionOf(current.kind).group }}</span>
       </div>
       <p v-if="description" class="node-description">{{ description }}</p>
-      <p v-if="inferredSignature" class="node-description" aria-live="polite">
-        自动推断
-        <code>{{ inferredSignature }}</code>
-      </p>
-      <label v-if="selectableSignatures.length" class="signature-line">
+      <div v-if="genericClauses.length" class="type-inference-box">
+        <div class="type-inference-row" :class="{ multiline: genericClauses.length > 1 }">
+          <span>泛型签名</span>
+          <div class="type-clause-list">
+            <code v-for="(clause, idx) in genericClauses" :key="idx" class="domain-code">{{ clause }}</code>
+          </div>
+        </div>
+      </div>
+      <div v-if="vectorControls" class="nt-controls" role="group" aria-label="向量聚合类型参数">
+        <div v-if="vectorControls.widths.length" class="nt-row">
+          <span>维度 N</span>
+          <div class="nt-pills">
+            <button
+              v-for="item in vectorControls.widths"
+              :key="item.value"
+              type="button"
+              :class="{ active: item.active }"
+              :disabled="item.disabled"
+              :aria-pressed="item.active"
+              @click="selectVectorWidth(item.value)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
+        <div v-if="vectorControls.scalars.length" class="nt-row">
+          <span>类型 T</span>
+          <div class="nt-pills">
+            <button
+              v-for="item in vectorControls.scalars"
+              :key="item.value"
+              type="button"
+              :class="{ active: item.active }"
+              :disabled="item.disabled"
+              :aria-pressed="item.active"
+              @click="selectVectorScalar(item.value)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
+      </div>
+      <label v-else-if="selectableSignatures.length" class="signature-line">
         <span>目标类型</span>
         <select :value="activeSig?.id" aria-label="目标类型" @change="changeSignature">
           <option v-for="sig in selectableSignatures" :key="sig.id" :value="sig.id" :disabled="sig.disabled">
@@ -183,190 +174,29 @@ function drivenColorHex(key: string): string | null {
       <template v-if="activeParams.length">
         <div class="param-title">
           <strong>参数</strong>
-          <button class="reset" title="恢复默认参数" @click="$emit('reset')">
+          <button class="reset" title="恢复默认参数" @click="emit('reset')">
             <Icon name="reset" :size="12" />
             重置
           </button>
         </div>
         <div class="blender-param-list">
-          <div
-            v-for="f in activeParams"
-            :key="current.id + ':' + (current.signature ?? '') + ':' + f.key"
-            class="parameter"
-            :class="{ driven: drivenInputs.has(f.key) }"
-            :title="f.description || undefined"
-          >
-            <template v-if="f.type === 'range'">
-              <div
-                v-if="drivenStateOf(f.key)"
-                class="blender-prop-bar driven-bar"
-                :class="{ filled: drivenFillStyle(f) !== undefined, spatial: drivenStateOf(f.key)?.kind === 'spatial' }"
-                :style="drivenFillStyle(f)"
-                :aria-label="f.label + '实时值'"
-              >
-                <span class="bar-left">
-                  <span>{{ f.label }}</span>
-                </span>
-                <span class="bar-value">{{ drivenRangeText(drivenStateOf(f.key)!) }}</span>
-              </div>
-              <div v-else class="blender-prop-bar">
-                <ScrubNumberField
-                  :value="Number(current.params[f.key] ?? 0)"
-                  :label="f.label"
-                  :inline-label="f.label"
-                  :value-type="f.valueType ?? 'scalar'"
-                  :min="f.min"
-                  :max="f.max"
-                  :step="f.step"
-                  :soft-range="Boolean(f.softRange)"
-                  :show-fill="!f.softRange"
-                  :aria-label="f.label + '数值'"
-                  :title="f.description"
-                  @change="param(f.key, $event)"
-                  @finish="$emit('finish')"
-                />
-              </div>
-            </template>
-
-            <template v-else-if="f.type === 'tuple'">
-              <template v-if="matrixSize(f.valueType)">
-                <template v-if="drivenStateOf(f.key)">
-                  <div v-if="drivenTupleValues(f.key)" class="blender-prop-bar">
-                    <TupleField
-                      :type="f.valueType"
-                      :value="drivenTupleValues(f.key)!"
-                      :label="f.label"
-                      :inline-label="f.label"
-                      :title="f.description"
-                      readonly
-                    />
-                  </div>
-                  <div
-                    v-else
-                    class="blender-prop-bar driven-bar"
-                    :class="{ spatial: drivenStateOf(f.key)?.kind === 'spatial' }"
-                  >
-                    <span class="bar-left">
-                      <span>{{ f.label }}</span>
-                    </span>
-                    <span class="bar-value">{{ drivenStateOf(f.key)?.kind === 'spatial' ? 'f(uv)' : '…' }}</span>
-                  </div>
-                </template>
-                <div v-else class="blender-prop-bar">
-                  <TupleField
-                    :type="f.valueType"
-                    :value="tupleValue(current.params[f.key])"
-                    :label="f.label"
-                    :inline-label="f.label"
-                    :title="f.description"
-                    @change="commitTuple(f.key, $event)"
-                  />
-                </div>
-              </template>
-              <template v-else>
-                <div class="vector-group-head">
-                  <span>{{ f.label }}</span>
-                  <span v-if="drivenInputs.has(f.key)" class="driven-badge">连线驱动</span>
-                </div>
-                <div
-                  v-if="drivenStateOf(f.key) && !drivenTupleValues(f.key)"
-                  class="blender-prop-bar driven-bar"
-                  :class="{ spatial: drivenStateOf(f.key)?.kind === 'spatial' }"
-                >
-                  <span class="bar-left">
-                    <span>{{ f.label }}</span>
-                  </span>
-                  <span class="bar-value">{{ drivenStateOf(f.key)?.kind === 'spatial' ? 'f(uv)' : '…' }}</span>
-                </div>
-                <div v-else class="blender-vector-stack">
-                  <template v-if="drivenTupleValues(f.key)">
-                    <div
-                      v-for="(val, i) in drivenTupleValues(f.key)!"
-                      :key="i"
-                      class="blender-prop-bar driven-bar"
-                    >
-                      <span class="bar-left">
-                        <span>{{ axisLabel(i) }}</span>
-                      </span>
-                      <span class="bar-value">{{ formatTupleLane(val, laneType(f.valueType)) }}</span>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <template v-for="(val, i) in tupleValue(current.params[f.key])" :key="i">
-                      <button
-                        v-if="laneType(f.valueType) === 'bool'"
-                        type="button"
-                        class="blender-prop-bar bool-bar"
-                        :class="{ active: !!val }"
-                        :aria-pressed="!!val"
-                        @click="toggleBoolLane(f.key, i)"
-                      >
-                        <span class="bar-left"><span>{{ axisLabel(i) }}</span></span>
-                        <span class="bar-value">{{ val ? 'true' : 'false' }}</span>
-                      </button>
-                      <div v-else class="blender-prop-bar">
-                        <ScrubNumberField
-                          :value="val"
-                          :label="f.label + ' ' + axisLabel(i)"
-                          :inline-label="axisLabel(i)"
-                          :value-type="laneType(f.valueType)"
-                          :step="laneType(f.valueType) === 'scalar' ? 0.01 : 1"
-                          :title="f.description"
-                          soft-range
-                          @change="editTupleLane(f.key, i, $event)"
-                          @finish="$emit('finish')"
-                        />
-                      </div>
-                    </template>
-                  </template>
-                </div>
-              </template>
-            </template>
-
-            <template v-else>
-              <template v-if="drivenStateOf(f.key)">
-                <div v-if="drivenColorHex(f.key)" class="blender-color-row driven">
-                  <span class="bar-left">
-                    <span>{{ f.label }}</span>
-                  </span>
-                  <span class="inspector-color-control">
-                    <span class="color-hex">{{ drivenColorHex(f.key) }}</span>
-                    <span class="color-preview-swatch" :style="{ background: drivenColorHex(f.key)! }" />
-                  </span>
-                </div>
-                <div
-                  v-else
-                  class="blender-prop-bar driven-bar"
-                  :class="{ spatial: drivenStateOf(f.key)?.kind === 'spatial' }"
-                >
-                  <span class="bar-left">
-                    <span>{{ f.label }}</span>
-                  </span>
-                  <span class="bar-value">{{ drivenStateOf(f.key)?.kind === 'spatial' ? 'f(uv)' : '…' }}</span>
-                </div>
-              </template>
-              <label v-else class="blender-color-row">
-                <span class="bar-left">{{ f.label }}</span>
-                <span class="inspector-color-control">
-                  <span class="color-hex">{{ current.params[f.key] }}</span>
-                  <input
-                    type="color"
-                    :aria-label="f.label"
-                    :value="String(current.params[f.key])"
-                    @input="editColorInput(f.key, $event)"
-                    @change="$emit('finish')"
-                  />
-                </span>
-              </label>
-            </template>
-          </div>
+          <InspectorParamItem
+            v-for="field in activeParams"
+            :key="current.id + ':' + (current.signature ?? '') + ':' + field.key"
+            :param="field"
+            :value="current.params[field.key]"
+            :driven="drivenInputs.has(field.key)"
+            :driven-state="drivenStates.get(field.key)"
+            @edit="emit('edit', current.id, field.key, $event)"
+            @finish="emit('finish')"
+          />
         </div>
       </template>
       <div v-else-if="current.kind === 'output'" class="output-note">
         <Icon name="link" :size="15" />
         {{ drivenInputs.size > 0 ? '已连接到材质预览' : '连接颜色或强度以显示纹理' }}
       </div>
-      <button v-if="current.kind !== 'output'" class="remove-node" @click="$emit('remove')">
+      <button v-if="current.kind !== 'output'" class="remove-node" @click="emit('remove')">
         <Icon name="trash" :size="13" />
         删除节点
       </button>

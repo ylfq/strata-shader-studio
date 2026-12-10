@@ -1,10 +1,12 @@
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const countLeadingZerosNode: NodeDefinition = defineMathNode({
+export const countLeadingZerosNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.countLeadingZeros',
   label: '前导零计数',
   name: 'countLeadingZeros',
   group: bitMathGroup,
-  signatures: vectorizeSignatures(intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: 'countLeadingZeros(a)' }))),
+  types: ['<N extends GenDim, T extends Int>(a: gen<N, T>): gen<N, T>'],
+  wgsl: 'countLeadingZeros(a)',
 })

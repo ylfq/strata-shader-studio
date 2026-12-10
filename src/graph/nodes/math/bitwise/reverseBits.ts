@@ -1,10 +1,12 @@
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const reverseBitsNode: NodeDefinition = defineMathNode({
+export const reverseBitsNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.reverseBits',
   label: '位序反转',
   name: 'reverseBits',
   group: bitMathGroup,
-  signatures: vectorizeSignatures(intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: 'reverseBits(a)' }))),
+  types: ['<N extends GenDim, T extends Int>(a: gen<N, T>): gen<N, T>'],
+  wgsl: 'reverseBits(a)',
 })

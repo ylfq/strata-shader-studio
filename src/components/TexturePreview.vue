@@ -1,16 +1,28 @@
 <script setup lang="ts">
+/**
+ * 工作室主材质实时预览画布组件。
+ * 将内部 `<canvas>` 挂载至全局 `GPUService` 主表面，支持容器尺寸自适应与球体模式拖拽/方向键旋转。
+ */
+
 import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { gpuServiceKey, type PreviewMode } from '../gpu'
+import { useSphereRotation } from '../editor/useSphereRotation'
 
 const props = defineProps<{ resolution: number; mode: PreviewMode }>()
+
 const frame = ref<HTMLDivElement>()
 const canvasEl = ref<HTMLCanvasElement>()
 const gpu = inject(gpuServiceKey)
 if (!gpu) throw new Error('缺少 GPUService 上下文')
 
 let observer: ResizeObserver | undefined
-let yaw = 0
-let drag: { x: number; yaw: number; id: number } | null = null
+
+const sphere = useSphereRotation({
+  container: frame,
+  enabled: () => props.mode === 'sphere',
+  keyStep: 0.16,
+  onChange: () => syncSurface(),
+})
 
 function syncSurface(): void {
   if (!frame.value || !canvasEl.value) return
@@ -19,31 +31,7 @@ function syncSurface(): void {
   const ratio = Math.min(window.devicePixelRatio || 1, 2, props.resolution / Math.max(w, h))
   const width = Math.max(1, Math.round(w * ratio))
   const height = Math.max(1, Math.round(h * ratio))
-  gpu!.attachMain(canvasEl.value, width, height, props.mode, yaw)
-}
-
-function startDrag(event: PointerEvent): void {
-  if (props.mode !== 'sphere' || event.button !== 0 || !frame.value) return
-  drag = { x: event.clientX, yaw, id: event.pointerId }
-  frame.value.setPointerCapture(event.pointerId)
-}
-
-function moveDrag(event: PointerEvent): void {
-  if (!drag || drag.id !== event.pointerId || !frame.value) return
-  yaw = drag.yaw + ((event.clientX - drag.x) * Math.PI * 2) / Math.max(1, frame.value.clientWidth)
-  syncSurface()
-}
-
-function endDrag(): void {
-  drag = null
-}
-
-function keyRotate(event: KeyboardEvent): void {
-  if (props.mode !== 'sphere' || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
-  event.preventDefault()
-  event.stopPropagation()
-  yaw += event.key === 'ArrowRight' ? 0.16 : -0.16
-  syncSurface()
+  gpu!.attachMain(canvasEl.value, width, height, props.mode, sphere.yaw.value)
 }
 
 watch([() => props.mode, () => props.resolution], syncSurface)
@@ -69,12 +57,12 @@ onBeforeUnmount(() => {
     :aria-label="mode === 'sphere' ? '球体纹理预览，拖动或使用左右方向键旋转' : '平面纹理预览'"
     :tabindex="mode === 'sphere' ? 0 : undefined"
     :title="mode === 'sphere' ? '拖动以旋转球体' : undefined"
-    @pointerdown="startDrag"
-    @pointermove="moveDrag"
-    @pointerup="endDrag"
-    @pointercancel="endDrag"
-    @lostpointercapture="endDrag"
-    @keydown="keyRotate"
+    @pointerdown="sphere.startDrag"
+    @pointermove="sphere.moveDrag"
+    @pointerup="sphere.endDrag"
+    @pointercancel="sphere.endDrag"
+    @lostpointercapture="sphere.endDrag"
+    @keydown="sphere.onKeydown"
   >
     <canvas ref="canvasEl" />
   </div>

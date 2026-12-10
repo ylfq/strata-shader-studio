@@ -1,14 +1,18 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, scalarMathGroup, threeFloats, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const mixMathNode: NodeDefinition = defineMathNode({
+export const mixMathNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.mix',
   label: '线性插值',
   name: 'mix',
   group: scalarMathGroup,
-  broadcast: true,
   nativeScalarInputs: [2],
-  signatures: vectorizeSignatures([
-    { inputs: threeFloats(0, 1, 0.5, ['起点', '终点', '权重']), output: 'scalar', wgsl: 'mix(a, b, c)' },
-  ]),
+  types: ['<N extends GenDim>(a: f32 | gen<N, f32>, b: f32 | gen<N, f32>, c: f32 | gen<N, f32>): gen<N, f32>'],
+  params: {
+    a: { label: '起点', default: 0 },
+    b: { label: '终点', default: 1 },
+    c: { label: '权重', default: 0.5 },
+  },
+  wgsl: 'mix(a, b, c)',
 })

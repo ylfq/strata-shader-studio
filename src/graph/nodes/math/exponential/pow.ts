@@ -1,13 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const powNode: NodeDefinition = defineMathNode({
+export const powNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.pow',
   label: '幂',
   name: 'pow',
   group: scalarMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.5), floatArg('b', 2)], output: 'scalar', wgsl: 'pow(a, b)' },
-  ]),
+  types: ['<N extends GenDim>(a: f32 | gen<N, f32>, b: f32 | gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 0.5 }, b: { default: 2 } },
+  wgsl: 'pow(a, b)',
 })

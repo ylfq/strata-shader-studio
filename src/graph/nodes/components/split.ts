@@ -1,53 +1,50 @@
-import { components, laneCount, laneType, scalarTypes, shortVector, vectorTypes, widths } from '../../../math/types'
-import { splitOutput } from '../../compile/operations'
-import { defineNode, tupleParam, type SignatureSpec } from '../../define'
-import type { NodeDefinition } from '../../types'
-
-const splitSignatures: SignatureSpec[] = []
-
-for (const family of scalarTypes) {
-  for (const size of widths) {
-    const type = vectorTypes[family][size]
-    const tag = shortVector(family, size)
-    const width = laneCount(type)
-    const elementType = laneType(type)
-    const display = tag.replace(/^([iub]?)vec/, (_, prefix: string) => prefix.toUpperCase() + 'Vec')
-
-    splitSignatures.push({
-      id: type,
-      en: 'Split ' + display,
-      inputs: [{ key: 'a', label: '向量', type }],
-      outputs: components.slice(0, width).map(key => ({ key, label: key.toUpperCase(), type: elementType })),
-      params: [tupleParam('a', '向量', type, Array<number>(width).fill(0), '待按分量拆分的源向量')],
-      previewType: type,
-      compile({ ops, inputs }) {
-        const vector = ops.let(inputs.typed('a', type, Array<number>(width).fill(0)))
-        const lanes = Object.fromEntries(components.slice(0, width).map(key => [key, ops.comp(vector, key)]))
-        return splitOutput(vector, lanes)
-      },
-    })
-  }
-}
+import { components, type VectorType } from '../../../math'
+import { splitOutput } from '../../compile/ShaderOperations'
+import { defineNode } from '../../NodeDefinitionFactory'
+import { tupleParam } from '../../ParamSpecs'
+import type { NodeDefinition } from '../../GraphTypes'
 
 export const splitNode: NodeDefinition = defineNode({
   kind: 'split',
   label: '向量拆分',
-  en: 'Split Vector',
+  en: 'Split vec<N, T>',
   group: '组合与拆分',
   color: '#aa9fd1',
   icon: 'split',
-  description: '按接入向量类型自动适配，直接拆分为对应数量的标量分量（X / Y / Z / W）。',
-  signatures: splitSignatures,
+  description: '基于泛型 vec<N, T> 自动推断维度 N 与元素类型 T，将向量拆分为对应标量分量（X / Y / Z / W）。',
+  types: ['<N, T>(a: vec<N, T>): Tuple<N, T>'],
+  idStyle: 'pivot',
   overloadable: true,
+  signatureSelectable: true,
   library: {
     name: 'Split',
     group: '组合与拆分',
     component: true,
     quickSearch: false,
     search: [
-      'vec2 vec3 vec4 ivec2 ivec3 ivec4 uvec2 uvec3 uvec4 bvec2 bvec3 bvec4 float',
+      'vecN vec<N, T> vec2 vec3 vec4 ivec2 ivec3 ivec4 uvec2 uvec3 uvec4 bvec2 bvec3 bvec4 f32 i32 u32 bool',
       '向量 拆分 分离 拆开 拆解 分解 通道 separate decompose break',
     ],
+  },
+  monomorph({ inputs, outputs }) {
+    const vecType = inputs[0]!.type as VectorType
+    const size = outputs.length
+    const laneKeys = components.slice(0, size)
+    return {
+      inputs: [{ key: 'a', label: '向量', type: vecType }],
+      outputs: outputs.map((o, i) => ({
+        key: o.key ?? laneKeys[i]!,
+        label: (o.key ?? laneKeys[i]!).toUpperCase(),
+        type: o.type,
+      })),
+      params: [tupleParam('a', '向量', vecType, Array<number>(size).fill(0), '待按分量拆分的源向量')],
+      previewType: vecType,
+      compile({ ops, inputs: compiledInputs }) {
+        const vector = ops.let(compiledInputs.typed('a', vecType, Array<number>(size).fill(0)))
+        const lanes = Object.fromEntries(laneKeys.map(key => [key, ops.comp(vector, key)]))
+        return splitOutput(vector, lanes)
+      },
+    }
   },
   compile({ ops }) {
     return ops.zero('uv')

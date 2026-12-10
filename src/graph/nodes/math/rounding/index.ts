@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { floorNode } from './floor'
 import { ceilNode } from './ceil'
 import { truncNode } from './trunc'

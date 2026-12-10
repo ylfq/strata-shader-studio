@@ -1,7 +1,8 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const negateNode: NodeDefinition = defineMathNode({
+export const negateNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.negate',
   label: '取负',
   name: '-',
@@ -9,8 +10,7 @@ export const negateNode: NodeDefinition = defineMathNode({
   group: scalarMathGroup,
   libraryName: 'negate',
   search: ['算术', '取负', 'negate', '-'],
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.5)], output: 'scalar', wgsl: '(-a)' },
-    ...intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: '(-a)' }), ['int']),
-  ]),
+  types: ['<N extends GenDim, T extends Signed>(a: gen<N, T>): gen<N, T>'],
+  params: { a: { f32: 0.5 } },
+  wgsl: '(-a)',
 })

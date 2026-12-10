@@ -1,5 +1,6 @@
-import { colorParam, defineNode, rangeParam } from '../../define'
-import type { NodeDefinition } from '../../types'
+import { defineNode } from '../../NodeDefinitionFactory'
+import { colorParam, rangeParam } from '../../ParamSpecs'
+import type { NodeDefinition } from '../../GraphTypes'
 
 export const rampNode: NodeDefinition = defineNode({
   kind: 'ramp',
@@ -8,9 +9,9 @@ export const rampNode: NodeDefinition = defineNode({
   group: '颜色',
   color: '#ce916d',
   description: '将输入强度映射到自定义色带。',
+  types: ['(factor: f32, shadow: f32 | vec<3, f32>, mid: f32 | vec<3, f32>, highlight: f32 | vec<3, f32>, contrast: f32): vec<3, f32>'],
   inputs: [{ key: 'factor', label: '系数', type: 'scalar' }],
   output: 'color',
-  broadcast: true,
   spatial: connected => !connected.has('factor'),
   wrapOutput: true,
   params: [

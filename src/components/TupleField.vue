@@ -1,7 +1,12 @@
 <script setup lang="ts">
+/**
+ * 向量与方阵多分量编辑/只读查看弹窗控件。
+ * 行内以紧凑摘要按钮呈现，点击后在 `Teleport` 模态框中按列主序展开所有分量，提交时一次性写回文档。
+ */
+
 import { computed, ref } from 'vue'
-import { formatTupleLane } from '../editor/drivenValues'
-import { laneType, matrixSize, typeName, validLane, type VectorType, type MatrixType } from '../math/types'
+import { laneType, matrixSize, typeName, validLane, type MatrixType, type VectorType } from '../math'
+import { formatTupleLane } from '../editor/DrivenValues'
 import ScrubNumberField from './ScrubNumberField.vue'
 
 const props = defineProps<{
@@ -10,63 +15,61 @@ const props = defineProps<{
   label: string
   inlineLabel?: string
   title?: string | undefined
-  disabled?: boolean
   readonly?: boolean
 }>()
+
 const emit = defineEmits<{ change: [value: number[]] }>()
+
 const dialog = ref<HTMLDialogElement>()
 const draft = ref<number[]>([])
+
 const matSize = computed(() => matrixSize(props.type))
 const lane = computed(() => laneType(props.type))
 const valid = computed(
   () => draft.value.length === props.value.length && draft.value.every(n => validLane(n, props.type)),
 )
 const formattedValues = computed(() => props.value.map(n => formatTupleLane(n, lane.value)).join(', '))
-const summary = computed(() => {
-  if (matSize.value) return `${matSize.value}×${matSize.value} 矩阵`
-  return formattedValues.value
-})
+const summary = computed(() => (matSize.value ? `${matSize.value}×${matSize.value} 矩阵` : formattedValues.value))
 const buttonTitle = computed(() => props.title || undefined)
 const displayValues = computed(() => (props.readonly ? props.value : draft.value))
 
-// 一次提交整个向量或矩阵，取消对话框时丢弃本次草稿；只读模式下实时展示连线值。
+/** 打开分量编辑或只读查看弹窗；取消时丢弃草稿。 */
 function open(): void {
-  if (props.disabled) return
   if (!props.readonly) draft.value = props.value.slice()
   dialog.value?.showModal()
 }
 
 function editBoolLane(index: number, event: Event): void {
-  if (props.readonly || props.disabled) return
+  if (props.readonly) return
   const input = event.currentTarget
   if (!(input instanceof HTMLInputElement)) return
   draft.value[index] = Number(input.checked)
 }
 
 function setNumericLane(index: number, value: number): void {
-  if (props.readonly || props.disabled) return
+  if (props.readonly) return
   draft.value[index] = value
 }
 
 function save(): void {
-  if (props.disabled || props.readonly || !valid.value) return
+  if (props.readonly || !valid.value) return
   emit('change', draft.value.slice())
   dialog.value?.close()
 }
 
-// 矩阵按列连续存放，每列有 matSize 个分量，与着色器构造函数的顺序一致。
+/** 生成分量标签（方阵按列主序存放，每列包含 `matSize` 个元素，与 WGSL 构造顺序一致）。 */
 function laneLabel(index: number): string {
   if (!matSize.value) return 'XYZW'[index] ?? String(index + 1)
   const size = matSize.value
   return `列 ${1 + Math.floor(index / size)} · 行 ${1 + (index % size)}`
 }
 </script>
+
 <template>
   <button
     class="tuple-open"
     :class="{ readonly, 'has-label': inlineLabel !== undefined }"
     type="button"
-    :disabled="disabled"
     :title="buttonTitle"
     :aria-label="(readonly ? '查看' : '编辑') + label + '分量'"
     @click.stop="open"
@@ -90,7 +93,7 @@ function laneLabel(index: number): string {
               v-if="lane === 'bool'"
               type="checkbox"
               :checked="!!displayValues[i]"
-              :disabled="readonly || disabled"
+              :disabled="readonly"
               @change="editBoolLane(i, $event)"
             />
             <input
@@ -181,10 +184,6 @@ function laneLabel(index: number): string {
 .tuple-open.readonly:hover:enabled {
   background: #2e3a36;
   border-color: #476258;
-}
-.tuple-open:disabled {
-  color: #9ca99e;
-  cursor: default;
 }
 .tuple-dialog {
   padding: 18px;

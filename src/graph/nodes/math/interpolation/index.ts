@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../../types'
+import type { NodeDefinition } from '../../../GraphTypes'
 import { minNode } from './min'
 import { maxNode } from './max'
 import { clampNode } from './clamp'

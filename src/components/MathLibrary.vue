@@ -1,74 +1,74 @@
 <script setup lang="ts">
+/**
+ * WGSL 运算库弹窗组件。
+ * 支持按符号、中文名、WGSL 函数名或分类检索全部聚合运算节点，并展示其泛型签名与各端口类型约束。
+ */
+
 import { computed, nextTick, ref, watch } from 'vue'
-import { mathGroups, mathItems, matchesMath, type MathItem } from '../editor/mathLibrary'
-import { definitionOf, overloadSignatures, signatureOf, type Kind } from '../graph'
-import { portTypes } from '../editor/portTypes'
+import { definitionOf, type Kind } from '../graph'
+import { formatTypeExpr } from '../typesystem'
+import { mathGroups, mathItems, matchesMath, type MathItem } from '../editor/MathLibraryCatalog'
+import { portConstraintText, typeExprColor } from '../editor/TypeExprColor'
 import Icon from './Icon.vue'
 
-const emit = defineEmits<{ add: [kind: Kind, signature?: string] }>()
-const dialog = ref<HTMLDialogElement>(),
-  search = ref<HTMLInputElement>(),
-  list = ref<HTMLElement>()
+const emit = defineEmits<{ add: [kind: Kind] }>()
+
+const dialog = ref<HTMLDialogElement>()
+const search = ref<HTMLInputElement>()
+const list = ref<HTMLElement>()
 const queryText = ref('')
 const group = ref('')
-const family = ref('')
-const choice = ref<string>()
-// 同名签名合并为一项。先按具体签名过滤，确保类型搜索也能选中对应重载。
-const families = computed(() => {
-  const map = new Map<string, MathItem[]>()
-  for (const item of mathItems) {
-    if ((group.value && item.group !== group.value) || !matchesMath(item, queryText.value)) continue
-    const key = item.name
-    const variants = map.get(key) ?? []
-    variants.push(item)
-    map.set(key, variants)
-  }
-  const common = ['+', '-', '*', '/', '%', 'abs', 'clamp', 'mix', 'smoothstep', 'dot', 'normalize']
+const chosenKind = ref<Kind | ''>('')
+
+const commonOrder = ['+', '-', '*', '/', '%', 'abs', 'clamp', 'mix', 'smoothstep', 'dot', 'normalize']
+
+const items = computed(() => {
+  const filtered = mathItems.filter(
+    item => (!group.value || item.group === group.value) && matchesMath(item, queryText.value),
+  )
   const term = queryText.value.trim().toLowerCase()
-  function rank(key: string): number {
-    if (key.toLowerCase() === term) return -1
-    const index = common.indexOf(key)
-    return index < 0 ? common.length : index
+  function rank(item: MathItem): number {
+    if (item.name.toLowerCase() === term) return -1
+    const index = commonOrder.indexOf(item.name)
+    return index < 0 ? commonOrder.length : index
   }
-  return [...map].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+  return [...filtered].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 })
-const variants = computed(() => families.value.find(([k]) => k === family.value)?.[1] ?? [])
-const selected = computed(() => variants.value.find(v => v.key === choice.value))
-const selectedSig = computed(() =>
-  selected.value ? signatureOf(selected.value.kind, selected.value.signatureId) : undefined,
-)
+
+const selected = computed(() => items.value.find(item => item.kind === chosenKind.value))
+
 watch(
-  families,
+  items,
   rows => {
-    if (!rows.some(([key]) => key === family.value)) family.value = rows[0]?.[0] ?? ''
+    if (!rows.some(item => item.kind === chosenKind.value)) chosenKind.value = rows[0]?.kind ?? ''
     if (list.value) list.value.scrollTop = 0
   },
   { immediate: true },
 )
-watch(
-  variants,
-  rows => {
-    if (!rows.some(x => x.key === choice.value)) choice.value = rows[0]?.key
-  },
-  { immediate: true },
-)
-// 等搜索条件触发的列表更新完成，再应用调用方指定的运算。
+
+/** 打开运算库弹窗并预填搜索词、分类或默认定位的节点类型。 */
 async function open(query = '', preferred = '', category = ''): Promise<void> {
   queryText.value = query
   group.value = category
   dialog.value?.showModal()
   await nextTick()
-  family.value = preferred || families.value[0]?.[0] || ''
+  const match = preferred
+    ? items.value.find(item => item.name === preferred || item.kind === preferred)
+    : items.value[0]
+  chosenKind.value = match?.kind ?? items.value[0]?.kind ?? ''
   search.value?.focus()
   search.value?.select()
 }
+
 function add(): void {
   if (!selected.value) return
-  emit('add', selected.value.kind, selected.value.signatureId)
+  emit('add', selected.value.kind)
   dialog.value?.close()
 }
+
 defineExpose({ open })
 </script>
+
 <template>
   <dialog
     ref="dialog"
@@ -97,55 +97,53 @@ defineExpose({ open })
     <div class="math-split">
       <div ref="list" class="math-operations" role="group" aria-label="运算列表">
         <button
-          v-for="[key, items] in families"
-          :key="key"
-          :data-family="key"
-          :class="{ chosen: family === key }"
-          :aria-pressed="family === key"
-          @click="family = key"
+          v-for="item in items"
+          :key="item.key"
+          :data-family="item.name"
+          :class="{ chosen: chosenKind === item.kind }"
+          :aria-pressed="chosenKind === item.kind"
+          @click="chosenKind = item.kind"
         >
           <span>
-            {{ key }}
-            <em>{{ items[0]?.label.split(' · ')[0] }}</em>
+            {{ item.name }}
+            <em>{{ item.label }}</em>
           </span>
-          <small>{{ items.length > 1 ? items.length : '›' }}</small>
+          <small>›</small>
         </button>
-        <p v-if="!families.length">没有匹配的运算。</p>
+        <p v-if="!items.length">没有匹配的运算。</p>
       </div>
       <div v-if="selected" class="math-detail">
         <span class="eyebrow">{{ selected.group }}</span>
         <h3>{{ selected.name }}</h3>
         <strong>{{ selected.label }}</strong>
+        <div class="generic-badge" :class="{ multiline: selected.clauses.length > 1 }">
+          <span>{{ selected.polymorphic ? '泛型签名' : '签名' }}</span>
+          <div class="clause-list">
+            <code v-for="(clause, idx) in selected.clauses" :key="idx">{{ clause }}</code>
+          </div>
+        </div>
         <p v-if="definitionOf(selected.kind).description">{{ definitionOf(selected.kind).description }}</p>
-        <label class="math-overload">
-          参数签名
-          <select v-model="choice" aria-label="参数签名">
-            <option v-for="v in variants" :key="v.key" :value="v.key">{{ v.signature }}</option>
-          </select>
-        </label>
-        <p v-if="overloadSignatures(selected.kind, selected.signatureId).length > 1">
-          所选签名用作默认值。连线后，节点会自动推断输入和输出类型。
-        </p>
-        <div v-if="selectedSig" class="io-list">
-          <div v-for="s in selectedSig.inputs" :key="s.key">
-            <i :style="{ background: portTypes[s.type].color }" />
-            <span>{{ s.label }}</span>
-            <code>{{ portTypes[s.type].shader }}</code>
+        <p v-if="selected.polymorphic" class="infer-note">接入输入端口后自动前向推断具体 WGSL 类型，无需手动选择重载。</p>
+        <div class="io-list">
+          <div v-for="(port, index) in selected.inputs" :key="port.key ?? 'in-' + index">
+            <i :style="{ background: typeExprColor(port.type) }" />
+            <span>{{ port.label }}{{ port.variadic ? ' (×N)' : '' }}</span>
+            <code :title="portConstraintText(port.type, port.clause)">{{ formatTypeExpr(port.type) }}</code>
           </div>
           <div
-            v-for="(port, index) in selectedSig.outputs"
-            :key="port.key ?? 'out'"
+            v-for="(port, index) in selected.outputs"
+            :key="port.key ?? 'out-' + index"
             :class="{ 'io-result': index === 0 }"
           >
-            <i :style="{ background: portTypes[port.type].color }" />
-            <span>{{ port.key ? '输出 ' + port.label : '输出' }}</span>
-            <code>{{ portTypes[port.type].shader }}</code>
+            <i :style="{ background: typeExprColor(port.type) }" />
+            <span>{{ port.key ? '输出 ' + port.label : port.label }}{{ port.variadic ? ' (×N)' : '' }}</span>
+            <code :title="portConstraintText(port.type, port.clause)">{{ formatTypeExpr(port.type) }}</code>
           </div>
         </div>
       </div>
     </div>
     <footer>
-      <small>{{ families.length }} 个匹配项</small>
+      <small>{{ items.length }} 个匹配项</small>
       <button class="primary" :disabled="!selected" @click="add">
         <Icon name="plus" :size="14" />
         添加节点
@@ -286,16 +284,50 @@ select {
   font-size: 12px;
   color: #c3d1c6;
 }
-.math-overload {
-  display: grid;
-  gap: 5px;
+.generic-badge {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: #17211d;
+  border: 1px solid #355043;
   font-size: 11px;
-  color: #a8b6aa;
-  margin: 16px 0;
+  color: #9cb9a9;
 }
-.math-overload select {
-  width: 100%;
-  font: 11px var(--mono);
+.generic-badge.multiline {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+.generic-badge > span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.clause-list {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.generic-badge code {
+  font: 11px/1.4 var(--mono);
+  color: var(--mint);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.generic-badge.multiline code {
+  text-align: left;
+}
+.infer-note {
+  margin-top: 0;
+  padding-top: 2px;
+  color: #8fa196;
+  font-size: 11px;
+}
+.io-list {
+  margin-top: 10px;
 }
 .io-list > div {
   display: flex;
@@ -312,12 +344,13 @@ select {
 }
 .io-list code {
   margin-left: auto;
-  font: 10px var(--mono);
+  font: 10.5px var(--mono);
   color: #a6b9aa;
 }
 .io-result {
   border-top: 1px solid #3c463e;
   margin-top: 5px;
+  padding-top: 8px;
 }
 .math-dialog footer button {
   display: flex;

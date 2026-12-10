@@ -1,23 +1,44 @@
-import { arg, typeName } from '../../../../math/types'
-import type { NodeDefinition } from '../../../types'
-import { bitMathGroup, defineMathNode, intSigs, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { bitMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-const sigs = vectorizeSignatures([
-  ...intSigs(({ a }, type) => ({ inputs: [a], output: type, wgsl: 'a' })),
-  { inputs: [arg('a', 'bool', 1)], output: 'bool', wgsl: 'a' },
-]).map(sig => ({
-  ...sig,
-  en: typeName(sig.output),
-}))
-
-export const typedValueNode: NodeDefinition = defineMathNode({
+export const typedValueNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.value',
   label: '类型常量',
+  en: 'value: gen<N, T>',
   name: 'value',
   group: bitMathGroup,
   libraryName: 'value',
   libraryGroup: '构造与转换',
-  overloadable: false,
-  search: ['构造与转换', 'i32', 'u32', 'bool', 'ivec2', 'ivec3', 'ivec4', 'uvec2', 'uvec3', 'uvec4', 'bvec2', 'bvec3', 'bvec4', '整数', '布尔值'],
-  signatures: sigs,
+  description: '输出任意标量或向量常量，可在属性面板切换目标维度 N 与元素类型 T。',
+  types: ['<N extends GenDim, T>(a: gen<N, T>): gen<N, T>'],
+  overloadable: true,
+  signatureSelectable: true,
+  // 保留 int 为首签名以兼容旧版 valueI32 存档迁移
+  preferredFirst: 'int',
+  search: [
+    '构造与转换',
+    'vecN',
+    'vec<N, T>',
+    'f32',
+    'i32',
+    'u32',
+    'bool',
+    'vec2',
+    'vec3',
+    'vec4',
+    'ivec2',
+    'ivec3',
+    'ivec4',
+    'uvec2',
+    'uvec3',
+    'uvec4',
+    'bvec2',
+    'bvec3',
+    'bvec4',
+    '整数',
+    '布尔值',
+    '向量常量',
+  ],
+  wgsl: 'a',
 })

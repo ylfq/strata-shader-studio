@@ -1,4 +1,4 @@
-import type { NodeDefinition } from '../../types'
+import type { NodeDefinition } from '../../GraphTypes'
 import { perlinNoiseNode } from './perlin'
 import { simplexNoiseNode } from './simplex'
 import { valueNoiseNode } from './value'

@@ -1,0 +1,92 @@
+/** 泛型类型系统模块统一导出入口（AST、解析、格式化、合一、单态化与整图求解）。 */
+
+export {
+  ALL_DIMS,
+  ALL_SCALARS,
+  DIM_1,
+  DIM_2,
+  DIM_3,
+  DIM_4,
+  DIM_GEN,
+  DIM_VEC,
+  SCALAR_ALL,
+  SCALAR_BOOL,
+  SCALAR_F32,
+  SCALAR_I32,
+  SCALAR_INT,
+  SCALAR_INT_BOOL,
+  SCALAR_NUM,
+  SCALAR_SIGNED,
+  SCALAR_U32,
+  VEC_DIMS,
+  bitsToDims,
+  bitsToScalars,
+  cloneEnv,
+  decomposeMathType,
+  dimToBit,
+  initClauseEnv,
+  isSingleBit,
+  makeMathType,
+  scalarToBit,
+  singleDimOf,
+  singleScalarOf,
+  type ClausePort,
+  type ConcreteBindings,
+  type DimExpr,
+  type GenericClause,
+  type GenWidth,
+  type ScalarExpr,
+  type TypeExpr,
+  type TypeParamDecl,
+  type TypeScheme,
+  type VarEnv,
+} from './TypeAst'
+export { isSingleClauseConcrete, parseClause, parseScheme } from './SignatureParser'
+export {
+  describeDimMask,
+  describeScalarMask,
+  describeTypeExpr,
+  formatClause,
+  formatDimExpr,
+  formatDimMask,
+  formatScalarExpr,
+  formatScalarMask,
+  formatScheme,
+  formatTypeExpr,
+  formatTypeExprInEnv,
+} from './TypeFormat'
+export {
+  evaluateImplicitConversion,
+  sharperFailure,
+  type ImplicitConversion,
+  type UnifyFailureKind,
+} from './ImplicitConversion'
+export {
+  hasGenBroadcastUnion,
+  isStrictlyScalarInEnv,
+  resolveClausePort,
+  unifyTypeExprs,
+  type UnifyResult,
+} from './TypeUnifier'
+export {
+  bindingPivot,
+  canonicalSignatureId,
+  concreteMatchesPortExpr,
+  concreteTypeFromMask,
+  enumerateClauseBindings,
+  enumerateSchemeBindings,
+  evaluateTypeExpr,
+  instantiateClausePorts,
+  isWidth,
+} from './ClauseInstantiator'
+export {
+  type AliveClause,
+  type DiagnosticCode,
+  type SolvedNode,
+  type SolveResult,
+  type SolverEdge,
+  type SolverNode,
+  type TypeDiagnostic,
+} from './SolverDiagnostics'
+export { solveGraphTypes } from './GraphTypeSolver'
+export { findCompatiblePorts } from './PortCompatibility'

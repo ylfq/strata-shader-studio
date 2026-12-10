@@ -1,14 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, intSigs, logicMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { logicMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const lessEqualNode: NodeDefinition = defineMathNode({
+export const lessEqualNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.lessEqual',
   label: '小于等于',
   name: '<=',
   group: logicMathGroup,
-  broadcast: true,
-  signatures: vectorizeSignatures([
-    { inputs: [floatArg('a', 0.25), floatArg('b', 0.5)], output: 'bool', wgsl: '(a <= b)' },
-    ...intSigs(({ a, b }) => ({ inputs: [a, b], output: 'bool', wgsl: '(a <= b)' })),
-  ]),
+  types: ['<N extends GenDim, T extends Num>(a: T | gen<N, T>, b: T | gen<N, T>): gen<N, bool>'],
+  params: { a: { f32: 0.25 }, b: { f32: 0.5 } },
+  wgsl: '(a <= b)',
 })

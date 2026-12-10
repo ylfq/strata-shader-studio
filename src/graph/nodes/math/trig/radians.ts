@@ -1,10 +1,13 @@
-import type { NodeDefinition } from '../../../types'
-import { defineMathNode, floatArg, scalarMathGroup, vectorizeSignatures } from '../helpers'
+import type { NodeDefinition } from '../../../GraphTypes'
+import { scalarMathGroup } from '../MathNodeConstants'
+import { defineTypedMathNode } from '../TypedMathNodeFactory'
 
-export const radiansNode: NodeDefinition = defineMathNode({
+export const radiansNode: NodeDefinition = defineTypedMathNode({
   kind: 'wgsl.radians',
   label: '转为弧度',
   name: 'radians',
   group: scalarMathGroup,
-  signatures: vectorizeSignatures([{ inputs: [floatArg('a', 30)], output: 'scalar', wgsl: 'radians(a)' }]),
+  types: ['<N extends GenDim>(a: gen<N, f32>): gen<N, f32>'],
+  params: { a: { default: 30 } },
+  wgsl: 'radians(a)',
 })

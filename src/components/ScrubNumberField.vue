@@ -1,8 +1,13 @@
 <script setup lang="ts">
+/**
+ * Blender 风格水平拖拽/点击输入数值控件。
+ * 支持左右拖拽平滑调参（按住 Shift 10× 精细微调）、单击或键入数字进入文本编辑，以及有界填充进度条显示。
+ */
+
 import { computed, nextTick, ref, watch } from 'vue'
-import { formatScalarReadout } from '../gpu'
-import { normalizeLane, type ScalarType } from '../math/types'
-import { normalizeNumber } from '../editor/parameters'
+import { formatScalarReadout } from '../gpu/ReadoutPlanner'
+import type { ScalarType } from '../math'
+import { computeFillPercent, computeScrubbedValue, sanitizeScrubValue, type ScrubSpec } from '../editor/ScrubMath'
 
 const props = withDefaults(
   defineProps<{
@@ -47,14 +52,22 @@ const formatted = computed(() => {
   return Number.isFinite(props.value) ? String(Math.trunc(props.value)) : '0'
 })
 
-const fillPercent = computed(() => {
-  if (!props.showFill || props.softRange || props.min === undefined || props.max === undefined) return null
-  if (props.max <= props.min) return null
-  const pct = Math.max(0, Math.min(100, ((props.value - props.min) / (props.max - props.min)) * 100))
-  return pct + '%'
-})
+const fillPercent = computed(() =>
+  computeFillPercent(props.value, props.showFill, props.softRange, props.min, props.max),
+)
 
 const displayTitle = computed(() => props.title || undefined)
+
+function currentSpec(): ScrubSpec {
+  return {
+    label: props.label,
+    valueType: props.valueType,
+    min: props.min,
+    max: props.max,
+    step: props.step,
+    softRange: props.softRange,
+  }
+}
 
 watch(
   () => props.value,
@@ -62,69 +75,6 @@ watch(
     if (!editing.value) draft.value = String(next)
   },
 )
-
-function sanitize(raw: number): number | null {
-  if (!Number.isFinite(raw)) return null
-  if (props.min !== undefined && props.max !== undefined) {
-    return normalizeNumber(
-      {
-        key: '',
-        label: props.label,
-        type: 'range',
-        valueType: props.valueType,
-        min: props.min,
-        max: props.max,
-        step: props.step,
-        softRange: props.softRange,
-      },
-      raw,
-    )
-  }
-  if (!Number.isFinite(Math.fround(raw))) return null
-  return normalizeLane(raw, props.valueType)
-}
-
-function scrubDelta(dx: number, barWidth: number, fine: boolean): number {
-  const scale = fine ? 0.1 : 1
-  if (props.valueType === 'bool') {
-    const stepPx = 24 / scale
-    return Math.round(dx / stepPx)
-  }
-  const effectiveWidth = Math.max(120, barWidth)
-  if (!props.softRange && props.min !== undefined && props.max !== undefined && props.max > props.min) {
-    // 有界范围按控件实际宽度 1:1 映射进度条，拖动距离与填充边缘保持同步。
-    return (dx / effectiveWidth) * (props.max - props.min) * scale
-  }
-  if (props.valueType === 'int' || props.valueType === 'uint') {
-    const pxPerStep = 8 / scale
-    return Math.round(dx / pxPerStep) * Math.max(1, Math.round(props.step))
-  }
-  let perPx: number
-  if (props.step >= 1) {
-    const span = props.min !== undefined && props.max !== undefined ? props.max - props.min : 100
-    perPx = span >= 200 ? 0.5 : 0.25
-  } else {
-    perPx = 0.01
-  }
-  return dx * perPx * scale
-}
-
-function computeScrubbedValue(startValue: number, dx: number, barWidth: number, fine: boolean): number | null {
-  const raw = startValue + scrubDelta(dx, barWidth, fine)
-  if (!Number.isFinite(raw)) return null
-  if (isFloat.value && props.softRange) {
-    const rounded = Number(raw.toFixed(2))
-    const clean = Object.is(rounded, -0) ? 0 : rounded
-    return sanitize(clean)
-  }
-  const normalized = sanitize(raw)
-  if (normalized === null) return null
-  if (isFloat.value) {
-    const rounded = Number(normalized.toFixed(2))
-    return Object.is(rounded, -0) ? 0 : rounded
-  }
-  return normalized
-}
 
 function enterEdit(initialText?: string): void {
   editing.value = true
@@ -142,7 +92,7 @@ function commitEdit(): void {
   if (!editing.value) return
   const text = (inputEl.value?.value ?? draft.value).trim()
   const parsed = text === '' ? Number.NaN : Number(text)
-  const next = sanitize(parsed)
+  const next = sanitizeScrubValue(currentSpec(), parsed)
   editing.value = false
   if (next !== null && !Object.is(next, props.value)) {
     emit('change', next)
@@ -178,7 +128,7 @@ function onPointerMove(event: PointerEvent): void {
     dragState.moved = true
     scrubbing.value = true
   }
-  const next = computeScrubbedValue(dragState.startValue, dx, dragState.barWidth, event.shiftKey)
+  const next = computeScrubbedValue(currentSpec(), dragState.startValue, dx, dragState.barWidth, event.shiftKey)
   if (next !== null && !Object.is(next, props.value)) {
     emit('change', next)
   }
@@ -211,7 +161,7 @@ function onDisplayKeydown(event: KeyboardEvent): void {
     const dir = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1
     const baseStep = isFloat.value ? (event.shiftKey ? 0.01 : Math.max(0.01, props.step)) : Math.max(1, props.step)
     const raw = props.value + dir * baseStep
-    const next = sanitize(isFloat.value ? Number(raw.toFixed(2)) : raw)
+    const next = sanitizeScrubValue(currentSpec(), isFloat.value ? Number(raw.toFixed(2)) : raw)
     if (next !== null && !Object.is(next, props.value)) {
       emit('change', next)
       emit('finish')
